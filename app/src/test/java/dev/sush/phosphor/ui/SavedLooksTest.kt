@@ -83,6 +83,23 @@ class SavedLooksTest {
     }
 
     @Test
+    fun deletingAndRecoveringPreservesIdentityFolderAndIndependentDraft() {
+        preferences.edit().clear().putString("draft_photo", "/draft").putString("lock_look", "a").commit()
+        val active = WallpaperSettings()
+        val saved = SavedLook("a", "Evening", active, "Dark")
+        val other = saved.copy(id = "b", name = "Morning")
+        val library = SavedLooks(preferences)
+        library.replace(listOf(saved, other))
+        assertEquals(listOf(other), library.remove("a", active))
+        assertFalse(preferences.contains("lock_look"))
+        assertEquals(listOf(saved), SavedLooks(preferences).deleted())
+        assertTrue("/draft" in library.retainedImagePaths(active, active, null))
+        library.recover(setOf("a"), active)
+        assertEquals(listOf(other, saved), SavedLooks(preferences).load(active))
+        assertTrue(library.deleted().isEmpty())
+    }
+
+    @Test
     fun importCleanupProtectsActiveDraftLatestAndAllNamedLooks() {
         val context = RuntimeEnvironment.getApplication()
         preferences.edit().clear().commit()
@@ -96,6 +113,9 @@ class SavedLooksTest {
         assertTrue(images.take(4).all { it.exists() })
         assertFalse(images[4].exists())
         library.remove("named", active)
+        cleanOldImports(context, library.retainedImagePaths(active, draft, images[3].absolutePath))
+        assertTrue(images[2].exists())
+        library.purge(setOf("named"))
         cleanOldImports(context, library.retainedImagePaths(active, draft, images[3].absolutePath))
         assertFalse(images[2].exists())
     }

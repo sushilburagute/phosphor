@@ -1,7 +1,10 @@
 package dev.sush.phosphor.render
 
+import androidx.core.graphics.withClip
+
 import android.graphics.Canvas
 import android.graphics.Color
+import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
@@ -23,29 +26,27 @@ internal class OrbitThreshold(private val orbit: OrbitKit) {
         orbit.meteor(canvas, f, 23f, 9f, h * 0.02f, h * 0.24f)
 
         // A pale bowl of light rising from the horizon behind the figure; the floor stays dark.
-        val sky = canvas.save()
-        canvas.clipRect(-50f, -50f, 1050f, horizon)
-        if (f.night) {
-            // The distant floor lights converge toward the figure. Two shafts of
-            // scattered blue light separate that silhouette from the outer bowl.
-            val vanishingX = 500f + f.shiftX(1f)
-            for (side in -1..1 step 2) {
-                val shaft = canvas.save()
-                canvas.translate(vanishingX + side * 156f, horizon)
-                canvas.scale(1f, h / 2000f)
-                canvas.rotate(side * (29f + 6f * sin(f.t * 0.19f) * f.amount))
-                k.glow(canvas, k.glowA, 0f, 0f, 128f, 446f, (117 * reveal).toInt(), RenderKit.Mode.SCREEN)
-                k.glow(canvas, k.glowWhite, 0f, 0f, 61f, 280f, (79 * reveal).toInt(), RenderKit.Mode.SCREEN)
-                canvas.restoreToCount(shaft)
+        canvas.withClip(-50f, -50f, 1050f, horizon) {
+            if (f.night) {
+                // The distant floor lights converge toward the figure. Two shafts of
+                // scattered blue light separate that silhouette from the outer bowl.
+                val vanishingX = 500f + f.shiftX(1f)
+                for (side in -1..1 step 2) {
+                    canvas.withTranslation(vanishingX + side * 156f, horizon) {
+                        scale(1f, h / 2000f)
+                        rotate(side * (29f + 6f * sin(f.t * 0.19f) * f.amount))
+                        k.glow(canvas, k.glowA, 0f, 0f, 128f, 446f, (117 * reveal).toInt(), RenderKit.Mode.SCREEN)
+                        k.glow(canvas, k.glowWhite, 0f, 0f, 61f, 280f, (79 * reveal).toInt(), RenderKit.Mode.SCREEN)
+                    }
+                }
+                k.glow(canvas, k.glowA, 500f, horizon, 960f, h * 0.17f, (133 * reveal).toInt(), RenderKit.Mode.SCREEN)
+                k.glow(canvas, k.glowA, 60f, horizon, 360f, h * 0.11f, (134 * reveal).toInt(), RenderKit.Mode.SCREEN)
+                k.glow(canvas, k.glowA, 940f, horizon, 360f, h * 0.11f, (134 * reveal).toInt(), RenderKit.Mode.SCREEN)
+                k.glow(canvas, k.glowWhite, 500f, horizon, 990f, h * 0.045f, (206 * reveal).toInt(), RenderKit.Mode.SCREEN)
+            } else {
+                k.glow(canvas, k.glowA, 500f, horizon, 820f, h * 0.28f, (90 * reveal).toInt(), RenderKit.Mode.INK)
             }
-            k.glow(canvas, k.glowA, 500f, horizon, 960f, h * 0.17f, (133 * reveal).toInt(), RenderKit.Mode.SCREEN)
-            k.glow(canvas, k.glowA, 60f, horizon, 360f, h * 0.11f, (134 * reveal).toInt(), RenderKit.Mode.SCREEN)
-            k.glow(canvas, k.glowA, 940f, horizon, 360f, h * 0.11f, (134 * reveal).toInt(), RenderKit.Mode.SCREEN)
-            k.glow(canvas, k.glowWhite, 500f, horizon, 990f, h * 0.045f, (206 * reveal).toInt(), RenderKit.Mode.SCREEN)
-        } else {
-            k.glow(canvas, k.glowA, 500f, horizon, 820f, h * 0.28f, (90 * reveal).toInt(), RenderKit.Mode.INK)
         }
-        canvas.restoreToCount(sky)
         if (f.night) k.glow(canvas, k.glowA, 500f, horizon, 700f, h * 0.035f, (60 * reveal).toInt(), RenderKit.Mode.SCREEN)
 
         // The upper halves of the rings rise out of the horizon. Light packets travel around them.
@@ -55,18 +56,20 @@ internal class OrbitThreshold(private val orbit: OrbitKit) {
         val p = k.dots
         k.additive(p, f.night)
         val cx = 505f + sin(f.t * 0.18f) * 60f * f.amount
+        val width = 1f + f.depth * .92f
+        val curvature = .94f + .64f * f.variation(289)
         val travel = (f.t * (.12f + .55f * f.amount)) % 1f
         val yaw = .28f * f.offsetX + .34f * sin(f.t * .34f) * f.amount
         val pulse = if (f.liveColors) .5f + .5f * sin(f.t * .41f) * f.amount else 0f
         for (ring in 0 until rings) {
             val q = (ring + travel) / rings
-            val size = q / (1.94f - .94f * q)
-            val rx = 150f + size * 1330f
+            val size = q / (1f + curvature * (1f - q))
+            val rx = (150f + size * 1330f) * width
             val ry = h * (0.025f + size * (0.57f + f.composition * 0.45f))
             val cy = horizon + h * (.03f + q * .09f) + f.shiftY(.3f + q)
             val bank = yaw * (.45f - q * .85f)
             val center = cx + f.shiftX(0.3f + q * 1.2f) + yaw * q * 420f
-            val dots = (32 + rx * f.detail * 0.38f).toInt()
+            val dots = (32 + rx * f.detail * 0.38f).toInt().coerceAtMost(800)
             val start = f.t * (0.08f + q * 0.08f)
             val step = 2f * PI.toFloat() / dots
             val fade = smooth(q * 8f) * smooth((1f - q) * 8f) * (1f - q * 0.48f)

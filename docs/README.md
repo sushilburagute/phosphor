@@ -1,10 +1,11 @@
 # Phosphor documentation
 
-| Use the app | Work on the app | Ship a release |
+| Use Phosphor | Work on Phosphor | Ship a release |
 | --- | --- | --- |
-| [Build and install](GETTING_STARTED.md) | [Architecture and data flow](ARCHITECTURE.md) | [Release and signing guide](RELEASING.md) |
-| [Wallpaper and photo guide](USER_GUIDE.md) | [Design system](DESIGN_SYSTEM.md) | [Changelog](../CHANGELOG.md) |
-| [Android and launcher compatibility](ANDROID_COMPATIBILITY.md) | [Motion and rendering decisions](DESIGN_PRINCIPLES.md) | [Validation history](VALIDATION.md) |
-| | [Tests and screenshot generation](TESTING.md) | |
+| [Build and install](GETTING_STARTED.md) | [Architecture and data flow](ARCHITECTURE.md) | [Release and signing](RELEASING.md) |
+| [Wallpaper and photo guide](USER_GUIDE.md) | [Add a wallpaper](SCENES.md) | [Changelog](../CHANGELOG.md) |
+| [Desktop playground](../studio-web/README.md) | [Tests and previews](TESTING.md) | [Validation history](VALIDATION.md) |
+| [Android and launchers](ANDROID_COMPATIBILITY.md) | [Design system](DESIGN_SYSTEM.md) | [Roadmap](../ROADMAP.md) |
+| [Motion and artwork](DESIGN_PRINCIPLES.md) | [Reference provenance](REFERENCES.md) | [Contributing](../CONTRIBUTING.md) |
 
-[Project overview](../README.md) · [Contributing](../CONTRIBUTING.md)
+[Project overview](../README.md)

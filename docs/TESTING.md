@@ -18,7 +18,7 @@ Windows PowerShell:
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease
 ```
 
-Tests run on the JVM through JUnit and Robolectric, including native Skia graphics for renderer checks. No emulator is needed for this suite. The four opt-in artwork/screenshot tests are skipped unless `PHOSPHOR_PREVIEWS=1` is set. An unsigned release APK is expected without [signing configuration](RELEASING.md#configure-signing).
+Tests run on the JVM through JUnit and Robolectric, including native Skia graphics for renderer checks. No emulator is needed for this suite. The regular opt-in artwork/screenshot tests are skipped unless `PHOSPHOR_PREVIEWS=1` is set. An unsigned release APK is expected without [signing configuration](RELEASING.md#production-setup).
 
 | Check | Main coverage |
 | --- | --- |
@@ -112,3 +112,15 @@ JVM tests do not establish manufacturer picker behavior, actual launcher colors,
 To profile Long exposure, use the same release build settings, appearance, resolution, brightness and launcher on both runs. Warm up the visible wallpaper for 30 seconds, then capture at least 20 seconds while stationary and another interval while changing pages. Compare median and 95th-percentile frame intervals on Phosphor's RenderThread in Perfetto. Record whether the GPU is physical or emulated and whether adaptive detail was enabled. [Android system tracing](https://developer.android.com/topic/performance/tracing/on-device)
 
 Record the date, exact commit, toolchain, commands, pass/fail/skip counts, lint findings, and device/firmware/launcher when reporting validation. Keep observed results in [VALIDATION.md](VALIDATION.md) separate from repeatable instructions here. Existing historical results do not verify a new commit. Frame caps alone are not a measured battery-life improvement.
+
+## Dependency checks
+
+The Android workflow compares each resolved release AAR and JAR with [the SHA-256 manifest](../gradle/release-runtime.sha256). For an intentional dependency change, inspect the dependency graph and confirm upstream artifacts, run ./gradlew :app:verifyRuntimeDependencies -PrefreshRuntimeChecksums=true and review the diff. CI runs without the refresh flag. This check covers release runtime artifacts. The Gradle wrapper checks its distribution separately.
+
+## Device checks and profiling
+
+- Run ./gradlew :app:connectedDebugAndroidTest to exercise activity recreation, retained activity checks and FileProvider sharing. To exercise cancellation and replacement of the live wallpaper, use an English disposable AVD only. Install both APKs and run adb shell am instrument -w -e disposable true dev.sush.phosphor.debug.test/androidx.test.runner.AndroidJUnitRunner. The visual workflow collects gallery screenshots at three display sizes.
+- Run ./gradlew -Pperformance=true :benchmark:connectedBenchmarkAndroidTest on an idle physical phone for cold launch, scrolling and baseline profile generation. The benchmark target has its own install ID. Inspect the generated baseline-prof.txt from additional test output before copying rules into app/src/main/baseline-prof.txt. Repeat with the same device, brightness and thermal state.
+- Run node tools/benchmark-wallpapers.mjs --channel debug --serial SERIAL --run --baseline --seconds 120 for a manual static-image control followed by live scenes. Record device-wide counters separately from app CPU. Confirm no continuous frames while hidden or settled. Compare frame distributions with the 33.3 ms and 16.7 ms budgets at 30 and 60 fps. Target a cold start under 1 s, less than 3% late gallery frames and look changes under 300 ms. These are targets, not measurements.
+- Run ./gradlew detekt ktlint --continue for advisory Kotlin reports, and node tools/check-apk.mjs app/build/outputs/apk/release/app-release-unsigned.apk for the 3 MiB release budget. Test the desktop playground with node --test studio-web/studio.test.cjs.
+- To rebuild the README animation, set PHOSPHOR_REEL=1 and run ./gradlew :app:testDebugUnitTest --tests '*SceneReelTest' --rerun-tasks followed by node tools/scene-reel.mjs. Review the generated frames before committing.

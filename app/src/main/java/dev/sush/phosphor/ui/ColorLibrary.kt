@@ -1,5 +1,7 @@
 package dev.sush.phosphor.ui
 
+import androidx.core.content.edit
+
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -139,7 +141,7 @@ internal fun ColorLibrary(preset: WallpaperPreset, settings: WallpaperSettings, 
     }
     fun save(rows: List<List<Int>>) {
         saved = rows
-        prefs.edit().putString("palette_library", rows.joinToString(";") { it.joinToString(",") }).apply()
+        prefs.edit { putString("palette_library", rows.joinToString(";") { it.joinToString(",") }) }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {

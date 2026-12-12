@@ -3,16 +3,16 @@
     <shortcut android:shortcutId="saved" android:icon="@drawable/ic_saved"
         android:shortcutShortLabel="@string/shortcut_saved">
         <intent android:action="dev.sush.phosphor.SAVED"
-            android:targetPackage="dev.sush.phosphor" android:targetClass="dev.sush.phosphor.MainActivity" />
+            android:targetPackage="@string/shortcut_package" android:targetClass="dev.sush.phosphor.MainActivity" />
     </shortcut>
     <shortcut android:shortcutId="current" android:icon="@drawable/ic_home_screen"
         android:shortcutShortLabel="@string/shortcut_current">
         <intent android:action="dev.sush.phosphor.CURRENT"
-            android:targetPackage="dev.sush.phosphor" android:targetClass="dev.sush.phosphor.MainActivity" />
+            android:targetPackage="@string/shortcut_package" android:targetClass="dev.sush.phosphor.MainActivity" />
     </shortcut>
     <shortcut android:shortcutId="import" android:icon="@drawable/ic_import"
         android:shortcutShortLabel="@string/shortcut_import">
         <intent android:action="dev.sush.phosphor.IMPORT"
-            android:targetPackage="dev.sush.phosphor" android:targetClass="dev.sush.phosphor.MainActivity" />
+            android:targetPackage="@string/shortcut_package" android:targetClass="dev.sush.phosphor.MainActivity" />
     </shortcut>
 </shortcuts>

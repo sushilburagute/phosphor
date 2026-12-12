@@ -20,10 +20,10 @@ internal class NightSky(private val k: RenderKit) {
         val count = (1900 * (0.28f + 0.72f * f.detail)).toInt()
         val drift = f.t * f.amount
         for (i in 0 until count) {
-            val depth = (fraction(i + 912) + drift * .038f) % 1f
+            val depth = (fraction((i + 912) xor f.seed) + drift * .038f) % 1f
             val scale = 1f / (1.08f - .54f * depth)
-            val x = 480f + (fraction(i + 42) - .5f) * 1280f * scale + f.shiftX(depth * 1.65f)
-            val y = f.h * (.46f + (fraction(i + 521) - .5f) * 1.18f * scale) + f.shiftY(depth)
+            val x = 480f + (fraction((i + 42) xor f.seed) - .5f) * 1280f * scale + f.shiftX(depth * 1.65f)
+            val y = f.h * (.46f + (fraction((i + 521) xor f.seed) - .5f) * 1.18f * scale) + f.shiftY(depth)
             if (x !in -15f..1015f || y !in -15f..f.h) continue
             val fade = smooth(depth * 8f) * smooth((1f - depth) * 9f)
             val light = fade * (.82f + .18f * sin(drift * 1.7f + i))
@@ -37,7 +37,7 @@ internal class NightSky(private val k: RenderKit) {
     fun starfall(c: Canvas, f: Frame) {
         val t = f.t * f.amount
         val angle = -0.83f + f.composition * 1.04f
-        val ridge = 0.76f * f.h
+        val ridge = (0.76f + .09f * f.variation(831)) * f.h
         k.glow(c, k.glowA, 550f + f.shiftX(0.4f), ridge, 1250f, f.h * 0.65f, 128)
         val warmth = if (f.liveColors) .5f + .5f * sin(t * .39f) else 0f
         k.glow(c, k.glowB, 680f + 120f * sin(t * .18f), ridge, 750f, f.h * .16f, (16 + warmth * 78).toInt())
@@ -50,12 +50,12 @@ internal class NightSky(private val k: RenderKit) {
         stars(c, f)
         // Meteors arrive at different depths and speeds. Tails grow on entry and burn away.
         for (i in 0..4) {
-            val depth = fraction(i + 380)
+            val depth = fraction((i + 380) xor f.seed)
             val phase = (t * (.165f + .19f * depth) + i * .367f + .25f) % 1f
             val burn = smooth(phase * 7f) * smooth((1f - phase) * 4f)
             val x = 1210f - phase * 1660f + f.shiftX(.5f + 1.6f * depth)
             val y = f.h * (.185f + i * .11f) + (x - 500f) * angle + f.shiftY(depth)
-            val length = (150f + 285f * depth) * burn
+            val length = (150f + 285f * depth) * burn * (1f + f.depth * 1.4f + .62f * f.audio(.12f + i * .17f))
             val tint = mix(f.c1, f.c2, if (i % 2 == 0) .8f else warmth * .62f)
             for (s in 0..23) {
                 val u = s / 24f
@@ -80,7 +80,7 @@ internal class NightSky(private val k: RenderKit) {
             for (i in -14..114) {
                 val x = i * 10f
                 val y = ridge + f.h * (layer * 0.045f + 0.036f * sin(x * 0.009f + layer * 4f) +
-                    0.011f * sin(x * 0.045f + layer) + 0.014f * fraction(i + layer * 730))
+                    0.011f * sin(x * 0.045f + layer) + 0.014f * fraction((i + layer * 730) xor f.seed))
                 path.lineTo(x + f.shiftX(.34f + layer * .53f), y + f.shiftY(.3f + layer * .45f))
             }
             path.lineTo(1150f, f.h)

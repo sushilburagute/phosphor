@@ -3,6 +3,7 @@ package dev.sush.phosphor.render
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Path
+import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.mix
@@ -55,12 +56,11 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
         // the clouds. The broad glows follow the tangent of the limb.
         rim(f.c1, 96f, 26)
         rim(f.c1, 41f, 62)
-        val scatter = canvas.save()
-        canvas.translate(cx, cy)
-        canvas.rotate(47f + 7f * sin(f.t * 0.22f) * f.amount)
-        k.glow(canvas, k.glowB, radius - 18f, 0f, 141f, radius * 0.78f, (186 * reveal).toInt(), k.modeFor(f))
-        k.glow(canvas, k.glowB, radius, 0f, 70f, radius * 0.52f, (202 * reveal).toInt(), k.modeFor(f))
-        canvas.restoreToCount(scatter)
+        canvas.withTranslation(cx, cy) {
+            rotate(47f + 7f * sin(f.t * 0.22f) * f.amount)
+            k.glow(canvas, k.glowB, radius - 18f, 0f, 141f, radius * 0.78f, (186 * reveal).toInt(), k.modeFor(f))
+            k.glow(canvas, k.glowB, radius, 0f, 70f, radius * 0.52f, (202 * reveal).toInt(), k.modeFor(f))
+        }
         rim(f.c2, 17f, 95)
         rim(mix(f.c2, Color.WHITE, 0.55f), 7f, 174)
         rim(Color.WHITE, 3.2f, 255)
@@ -188,21 +188,20 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
             ridge.lineTo(-90f, h + 40f)
             ridge.close()
         }
-        val saved = canvas.save()
-        canvas.translate(dx, 0f)
-        val p = k.fill
-        p.shader = null
-        k.normal(p)
-        p.color = if (f.night) mix(f.c0, Color.BLACK, 0.5f) else alpha(mix(f.c0, f.c1, 0.22f), 255)
-        canvas.drawPath(ridge, p)
-        val s = k.stroke
-        k.additive(s, f.night)
-        s.color = if (f.night) mix(f.c1, Color.WHITE, 0.4f) else f.c1
-        s.alpha = if (f.night) 120 else 150
-        s.strokeWidth = 1.6f
-        canvas.drawPath(crest, s)
-        k.reset(s)
-        canvas.restoreToCount(saved)
+        canvas.withTranslation(dx, 0f) {
+            val p = k.fill
+            p.shader = null
+            k.normal(p)
+            p.color = if (f.night) mix(f.c0, Color.BLACK, 0.5f) else alpha(mix(f.c0, f.c1, 0.22f), 255)
+            drawPath(ridge, p)
+            val s = k.stroke
+            k.additive(s, f.night)
+            s.color = if (f.night) mix(f.c1, Color.WHITE, 0.4f) else f.c1
+            s.alpha = if (f.night) 120 else 150
+            s.strokeWidth = 1.6f
+            drawPath(crest, s)
+            k.reset(s)
+        }
         k.figure(canvas, 238f + dx, h * 0.8515f, 22f, if (f.night) Color.BLACK else f.c1)
     }
 

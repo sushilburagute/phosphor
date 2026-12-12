@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Phosphor"
 include(":app")
+if (providers.gradleProperty("performance").orNull == "true") include(":benchmark")

@@ -36,7 +36,13 @@ internal fun StudioControls(settings: WallpaperSettings, onChange: (WallpaperSet
             SliderRow("Clock", settings.shadeTop, defaultValue = 0f) { onChange(settings.copy(shadeTop = it)) }
             SliderRow("Dock", settings.shadeBottom, defaultValue = 0f) { onChange(settings.copy(shadeBottom = it)) }
         }
-        if (!settings.reducedMotion) {
+    }
+}
+
+@Composable
+internal fun PlaybackControls(settings: WallpaperSettings, onChange: (WallpaperSettings) -> Unit) {
+    if (!settings.reducedMotion) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Animation duration", style = MaterialTheme.typography.titleMedium)
             Segmented(listOf(Triple(Playback.CONTINUOUS, "Always", null), Triple(Playback.SETTLE, "Settle", null),
                 Triple(Playback.UNLOCK, "Unlock", null)), settings.playback, { onChange(settings.copy(playback = it)) })

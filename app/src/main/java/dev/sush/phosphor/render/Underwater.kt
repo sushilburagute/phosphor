@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.mix
@@ -36,51 +37,50 @@ internal class Underwater(private val k: RenderKit) {
             val size = (0.32f + i * i * 0.045f) * (1f + f.composition * 0.95f)
             val x = when (i) { 0 -> 310f; 1 -> 790f; 2 -> 715f; 3 -> 168f; else -> 545f }
             val y = when (i) { 0 -> 0.28f; 1 -> 0.19f; 2 -> 0.69f; 3 -> 0.58f; else -> 0.42f }
-            val save = c.save()
-            c.translate(x + f.shiftX(size) + 47f * sin(phase * 0.35f), f.h * y + f.shiftY(size) + 35f * cos(phase))
-            c.scale(size, size)
-            c.rotate(if (i % 2 == 0) 22f else -16f)
-            val r = 172f + 18f * sin(phase)
-            val tint = if (i % 2 == 0) f.c1 else f.c2
-            k.glow(c, if (i % 2 == 0) k.glowA else k.glowB, 0f, -30f, 285f, 253f, 80)
-            // Slow waves travel down the trailing arms behind the translucent bell.
-            for (j in 0..26) {
-                val origin = (fraction(j + 681) - 0.5f) * r * 1.45f
-                val length = 150f + fraction(j + 618) * 470f
-                line.strokeWidth = if (j % 6 == 0) 5f else 1.4f
-                line.color = alpha(mix(f.c2, tint, fraction(j + 25)), 80 + j * 3)
-                path.rewind()
-                path.moveTo(origin, 0f)
-                for (p in 1..40) {
-                    val u = p / 40f
-                    val yy = u * length
-                    path.lineTo(origin + u * (74f * sin(0.014f * yy - phase) +
-                        23f * sin(0.027f * yy - phase + j) + 7f * cos(yy * 0.12f + j)), yy)
+            c.withTranslation(x + f.shiftX(size) + 47f * sin(phase * 0.35f), f.h * y + f.shiftY(size) + 35f * cos(phase)) {
+                scale(size, size)
+                rotate(if (i % 2 == 0) 22f else -16f)
+                val r = 172f + 18f * sin(phase)
+                val tint = if (i % 2 == 0) f.c1 else f.c2
+                k.glow(c, if (i % 2 == 0) k.glowA else k.glowB, 0f, -30f, 285f, 253f, 80)
+                // Slow waves travel down the trailing arms behind the translucent bell.
+                for (j in 0..26) {
+                    val origin = (fraction(j + 681) - 0.5f) * r * 1.45f
+                    val length = 150f + fraction(j + 618) * 470f
+                    line.strokeWidth = if (j % 6 == 0) 5f else 1.4f
+                    line.color = alpha(mix(f.c2, tint, fraction(j + 25)), 80 + j * 3)
+                    path.rewind()
+                    path.moveTo(origin, 0f)
+                    for (p in 1..40) {
+                        val u = p / 40f
+                        val yy = u * length
+                        path.lineTo(origin + u * (74f * sin(0.014f * yy - phase) +
+                            23f * sin(0.027f * yy - phase + j) + 7f * cos(yy * 0.12f + j)), yy)
+                    }
+                    drawPath(path, line)
                 }
-                c.drawPath(path, line)
-            }
-            val h = 192f - 26f * sin(phase)
-            path.rewind()
-            path.moveTo(-r, 0f)
-            path.cubicTo(-r, -h, r, -h, r, 0f)
-            path.cubicTo(r * 0.72f, 52f, -r * 0.72f, 52f, -r, 0f)
-            body.color = alpha(tint, 58)
-            c.drawPath(path, body)
-            line.color = alpha(mix(tint, Color.WHITE, 0.55f), 224)
-            line.strokeWidth = 3.2f
-            c.drawPath(path, line)
-            for (j in -16..16) {
-                val u = j / 16f
+                val h = 192f - 26f * sin(phase)
                 path.rewind()
-                path.moveTo(0f, -h * 0.75f)
-                path.cubicTo(r * u, -h * 0.75f, r * u, -48f, r * u, 38f * (1f - u * u))
-                line.strokeWidth = if (j % 4 == 0) 3.1f else 1.2f
-                line.color = alpha(mix(tint, Color.WHITE, 0.4f), if (j % 4 == 0) 166 else 75)
-                c.drawPath(path, line)
-                body.color = mix(tint, Color.WHITE, 0.65f)
-                c.drawCircle(r * u, 38f * (1f - u * u), if (j % 4 == 0) 5f else 2f, body)
+                path.moveTo(-r, 0f)
+                path.cubicTo(-r, -h, r, -h, r, 0f)
+                path.cubicTo(r * 0.72f, 52f, -r * 0.72f, 52f, -r, 0f)
+                body.color = alpha(tint, 58)
+                drawPath(path, body)
+                line.color = alpha(mix(tint, Color.WHITE, 0.55f), 224)
+                line.strokeWidth = 3.2f
+                drawPath(path, line)
+                for (j in -16..16) {
+                    val u = j / 16f
+                    path.rewind()
+                    path.moveTo(0f, -h * 0.75f)
+                    path.cubicTo(r * u, -h * 0.75f, r * u, -48f, r * u, 38f * (1f - u * u))
+                    line.strokeWidth = if (j % 4 == 0) 3.1f else 1.2f
+                    line.color = alpha(mix(tint, Color.WHITE, 0.4f), if (j % 4 == 0) 166 else 75)
+                    drawPath(path, line)
+                    body.color = mix(tint, Color.WHITE, 0.65f)
+                    drawCircle(r * u, 38f * (1f - u * u), if (j % 4 == 0) 5f else 2f, body)
+                }
             }
-            c.restoreToCount(save)
         }
     }
 }

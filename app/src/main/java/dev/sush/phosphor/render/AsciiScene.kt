@@ -2,6 +2,7 @@ package dev.sush.phosphor.render
 
 import android.graphics.Canvas
 import android.graphics.Color
+import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.hash
 import dev.sush.phosphor.render.RenderKit.Companion.mix
@@ -46,14 +47,13 @@ internal class AsciiScene(private val k: RenderKit) {
         val ay = h * (0.5f - f.composition * 0.32f) + f.shiftY(0.6f)
 
         // Body glow and motion-blur streaks, drawn in the beam's own frame (x along, y across).
-        val saved = canvas.save()
-        canvas.translate(ax, ay)
-        canvas.rotate(Math.toDegrees(atan2(dy, dx).toDouble()).toFloat())
-        k.glow(canvas, k.glowA, 0f, -80f, 1100f, 190f, if (f.night) 60 else 40, mode)
-        k.glow(canvas, k.glowB, 40f, 90f, 1000f, 150f, if (f.night) 56 else 36, mode)
-        if (f.night) k.glow(canvas, k.glowWhite, 0f, 0f, 760f, 52f, (54 * reveal).toInt(), RenderKit.Mode.SCREEN)
-        streaks(canvas, f, t, reveal)
-        canvas.restoreToCount(saved)
+        canvas.withTranslation(ax, ay) {
+            rotate(Math.toDegrees(atan2(dy, dx).toDouble()).toFloat())
+            k.glow(canvas, k.glowA, 0f, -80f, 1100f, 190f, if (f.night) 60 else 40, mode)
+            k.glow(canvas, k.glowB, 40f, 90f, 1000f, 150f, if (f.night) 56 else 36, mode)
+            if (f.night) k.glow(canvas, k.glowWhite, 0f, 0f, 760f, 52f, (54 * reveal).toInt(), RenderKit.Mode.SCREEN)
+            streaks(canvas, f, t, reveal)
+        }
 
         // The unlit screen: a faint lattice of glyphs everywhere.
         glyphs.lattice(canvas, 0f, 0f, 1000f, h, CELL_W, CELL_H, f.shiftX(0.3f), f.shiftY(0.3f),

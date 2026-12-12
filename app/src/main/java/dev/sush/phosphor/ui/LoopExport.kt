@@ -1,7 +1,7 @@
 package dev.sush.phosphor.ui
 
 import android.content.Context
-import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.graphics.Canvas
 import android.media.Image
 import android.media.MediaCodec
@@ -65,7 +65,7 @@ private suspend fun encodeFrames(codec: MediaCodec, muxer: MediaMuxer, settings:
     val preset = WallpaperCatalog.find(settings.presetId)
     val pixels = IntArray(WIDTH * HEIGHT)
     val renderer = WallpaperRenderer().apply { effects.weatherCode = weatherCode }
-    val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(WIDTH, HEIGHT)
     val canvas = Canvas(bitmap)
     var frame = 0
     var track = -1

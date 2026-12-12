@@ -21,10 +21,13 @@ import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 
 const { values } = parseArgs({ options: {
+  channel: { type: 'string', default: 'stable' }, baseline: { type: 'boolean' },
   serial: { type: 'string' }, run: { type: 'boolean' }, list: { type: 'boolean' },
   only: { type: 'string' }, seconds: { type: 'string', default: '20' },
   warmup: { type: 'string', default: '30' }, layer: { type: 'string' },
 } })
+if (!['stable', 'debug', 'beta'].includes(values.channel)) throw Error('Choose stable, beta or debug')
+const appId = 'dev.sush.phosphor' + (values.channel === 'stable' ? '' : '.' + values.channel)
 const root = new URL('../', import.meta.url)
 const model = readFileSync(new URL('app/src/main/java/dev/sush/phosphor/model/WallpaperModels.kt', root), 'utf8')
 const catalog = [...model.matchAll(/WallpaperPreset\(\s*"([\w-]+)",\s*"[^"]+",\s*"([^"]+)"/g)]
@@ -88,8 +91,8 @@ function selectLayer() {
   return active[0]
 }
 function pidOfApp() {
-  const pid = shell('pidof dev.sush.phosphor')
-  if (!/^\d+$/.test(pid) || !/dev\.sush\.phosphor.*PhosphorWallpaperService/.test(shell('dumpsys wallpaper'))) {
+  const pid = shell('pidof ' + appId)
+  if (!/^\d+$/.test(pid) || !shell('dumpsys wallpaper').split('\n').some(line => line.includes(appId + '/') && line.includes('PhosphorWallpaperService'))) {
     throw new Error('Apply Phosphor and keep it visible')
   }
   return pid
@@ -140,13 +143,23 @@ mkdirSync(directory, { recursive: true })
 const device = {
   model: shell('getprop ro.product.model'), fingerprint: shell('getprop ro.build.fingerprint'),
   resolution: shell('wm size'), brightness: shell('settings get system screen_brightness'),
-  version: /versionName=(\S+)/.exec(shell('dumpsys package dev.sush.phosphor'))?.[1],
-  warmup, seconds,
+  version: /versionName=(\S+)/.exec(shell('dumpsys package ' + appId))?.[1],
+  appId, warmup, seconds,
 }
 writeFileSync(directory + '/device.json', JSON.stringify(device, null, 2))
 console.log('Writing measurements to', directory)
 const input = createInterface({ input: process.stdin, output: process.stdout })
 try {
+  if (values.baseline) {
+    await input.question('Apply a static image, return home and press Enter ')
+    if (shell('dumpsys wallpaper').includes('PhosphorWallpaperService')) throw Error('Phosphor is still active')
+    await sleep(warmup * 1000)
+    const before = battery()
+    const start = performance.now()
+    await sleep(seconds * 1000)
+    const sample = { durationMs: performance.now() - start, before, after: battery() }
+    writeFileSync(directory + '/static.json', JSON.stringify(sample, null, 2))
+  }
   for (const scene of catalog) {
     const answer = await input.question('Apply ' + scene.name + ', return home and press Enter (s skip, q quit) ')
     if (answer === 'q') break

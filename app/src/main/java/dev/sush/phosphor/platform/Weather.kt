@@ -1,5 +1,7 @@
 package dev.sush.phosphor.platform
 
+import androidx.core.content.edit
+
 import android.content.Context
 import org.json.JSONObject
 import java.net.URL
@@ -35,12 +37,20 @@ internal object Weather {
         }
     }
 
+    fun coordinates(context: Context): Pair<Double, Double>? {
+        val raw = prefs(context).getString("coords", null) ?: return null
+        val lat = raw.substringAfter("latitude=").substringBefore('&').toDoubleOrNull() ?: return null
+        val lon = raw.substringAfter("longitude=").toDoubleOrNull() ?: return null
+        return (lat to lon).takeIf { lat in -90.0..90.0 && lon in -180.0..180.0 }
+    }
+
     fun city(context: Context): String? = prefs(context).getString("city", null)
     fun select(context: Context, city: City?) {
-        val editor = prefs(context).edit().clear()
-        if (city != null) editor.putString("city", city.name).putString("coords",
-            "latitude=" + city.latitude + "&longitude=" + city.longitude)
-        editor.apply()
+        prefs(context).edit {
+            clear()
+            if (city != null) putString("city", city.name).putString("coords",
+                "latitude=" + city.latitude + "&longitude=" + city.longitude)
+        }
     }
 
     fun cached(context: Context): Int? {
@@ -53,11 +63,11 @@ internal object Weather {
         val coords = p.getString("coords", null) ?: return null
         val now = System.currentTimeMillis()
         if (now - p.getLong("attempt", 0) in 0 until HOUR) return cached(context)
-        p.edit().putLong("attempt", now).apply()
+        p.edit { putLong("attempt", now) }
         try {
             val code = get("https://api.open-meteo.com/v1/forecast?$coords&current=weather_code")
                 .getJSONObject("current").getInt("weather_code")
-            if (p.getString("coords", null) == coords) p.edit().putInt("code", code).putLong("at", now).apply()
+            if (p.getString("coords", null) == coords) p.edit { putInt("code", code).putLong("at", now) }
         } catch (_: Exception) { /* Keep a recent reading if the device is offline. */ }
         return cached(context)
     }

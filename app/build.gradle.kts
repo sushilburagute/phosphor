@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -55,6 +56,7 @@ android {
     }
     buildTypes {
         debug {
+            applicationIdSuffix = ".debug"
             if (debugRevision != null) versionNameSuffix = "+g$debugRevision"
         }
         release {
@@ -64,16 +66,63 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
+    if (providers.gradleProperty("performance").orNull == "true") {
+        buildTypes.create("benchmark") {
+            initWith(buildTypes.getByName("release"))
+            applicationIdSuffix = ".benchmark"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
+    if (providers.gradleProperty("phosphorBeta").orNull == "true") {
+        buildTypes.getByName("release") {
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta"
+        }
+    }
+    androidComponents.onVariants { variant ->
+        variant.resValues.put(variant.makeResValueKey("string", "shortcut_package"),
+            variant.applicationId.map { com.android.build.api.variant.ResValue(it, "Installed application ID") })
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures {
         compose = true
         buildConfig = true
     }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.inputs.property("previews", providers.environmentVariable("PHOSPHOR_PREVIEWS").orElse("0"))
+            it.inputs.property("reel", providers.environmentVariable("PHOSPHOR_REEL").orElse("0"))
+        }
+    }
+}
+
+kotlin {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+}
+
+// Check the Android artifacts that ship in the APK, independent of host OS and SDK tooling.
+tasks.register("verifyRuntimeDependencies") {
+    group = "verification"
+    val manifest = rootProject.file("gradle/release-runtime.sha256")
+    val refresh = providers.gradleProperty("refreshRuntimeChecksums")
+    val runtime = configurations.named("releaseRuntimeClasspath")
+    doLast {
+        val lines = runtime.get().incoming.artifacts.artifacts.map { artifact ->
+            val digest = MessageDigest.getInstance("SHA-256").digest(artifact.file.readBytes())
+            val hash = digest.joinToString("") { "%02x".format(it) }
+            "$hash  ${artifact.id.componentIdentifier.displayName}/${artifact.file.name}"
+        }.sorted()
+        check(lines.isNotEmpty())
+        if (refresh.orNull == "true") manifest.writeText(lines.joinToString("\n", postfix = "\n"))
+        check(manifest.readLines() == lines) {
+            "Release dependency checksums changed. Review the dependency diff before refreshing the manifest."
+        }
+    }
 }
 
 dependencies {
@@ -90,6 +139,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.15.1")

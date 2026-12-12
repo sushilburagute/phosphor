@@ -50,6 +50,15 @@ data class WallpaperSettings(
     val weather: Boolean = false,
     val liveColors: Boolean = true,
     val shadeTop: Float = 0f,
+    val gpuEffects: Boolean = false,
+    val adaptiveContrast: Boolean = false,
+    val seasonal: Boolean = false,
+    val chargingGlow: Boolean = false,
+    val batteryReactive: Boolean = false,
+    val solarLighting: Boolean = false,
+    val depth: Float = .5f,
+    val photoDepth: Boolean = false,
+    val studioLayers: Int = 0,
     val shadeBottom: Float = 0f,
 ) {
     val colorCount: Int = if (palette == ScenePalette.CUSTOM && customColors.size == 3 &&

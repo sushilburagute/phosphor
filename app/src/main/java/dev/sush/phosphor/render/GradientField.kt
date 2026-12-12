@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import androidx.core.graphics.createBitmap
 import kotlin.math.ceil
 
 /**
@@ -58,9 +59,9 @@ internal class GradientField {
         colors = IntArray(c * r)
         covers = IntArray(c * r)
         coverage = FloatArray(c * r)
-        val color = Bitmap.createBitmap(c, r, Bitmap.Config.ARGB_8888)
+        val color = createBitmap(c, r, Bitmap.Config.ARGB_8888)
         bitmap = color
-        coverBitmap = Bitmap.createBitmap(c, r, Bitmap.Config.ARGB_8888)
+        coverBitmap = createBitmap(c, r, Bitmap.Config.ARGB_8888)
         // Texel centres land on the cell grid: texel (i, j) is drawn at (i * cell, j * cell).
         matrix.setScale(cell, cell)
         matrix.postTranslate(-cell / 2f, -cell / 2f)

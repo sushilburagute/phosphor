@@ -1,6 +1,8 @@
 package dev.sush.phosphor.render
 
 import android.graphics.Canvas
+import androidx.core.graphics.withTranslation
+import dev.sush.phosphor.model.Scene
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
@@ -25,13 +27,14 @@ internal class OrbitScene(k: RenderKit, cacheBands: Boolean) {
     private val firstLight = OrbitFirstLight(kit)
     private val nebula = OrbitNebula(kit)
 
-    fun draw(canvas: Canvas, f: Frame, variant: String) {
+    fun draw(canvas: Canvas, f: Frame, variant: Scene) {
         when (variant) {
-            "orbit-threshold" -> threshold.draw(canvas, f)
-            "orbit-ringfall" -> ringfall.draw(canvas, f)
-            "orbit-first-light" -> firstLight.draw(canvas, f)
-            "orbit-nebula" -> nebula.draw(canvas, f)
-            else -> exposure.draw(canvas, f)
+            Scene.THRESHOLD -> threshold.draw(canvas, f)
+            Scene.RINGFALL -> ringfall.draw(canvas, f)
+            Scene.FIRST_LIGHT -> firstLight.draw(canvas, f)
+            Scene.NEBULA -> nebula.draw(canvas, f)
+            Scene.EXPOSURE -> exposure.draw(canvas, f)
+            else -> error("Unexpected orbit: $variant")
         }
     }
 
@@ -143,63 +146,59 @@ internal class OrbitKit(val k: RenderKit, private val cacheBands: Boolean) {
         canvas: Canvas, f: Frame, cx: Float, cy: Float, flat: Float, tilt: Float,
         count: Int, seed: Int, brightness: Float, reach: Float,
     ) {
-        val saved = canvas.save()
-        canvas.translate(cx, cy)
-        canvas.rotate(tilt)
-        val reveal = smooth(f.reveal)
-        val data = trailsFor(f, if (cacheBands) count else (count * f.detail).toInt(), seed, reach)
-        val opacity = brightness * (0.55f + f.amount * 0.45f) * (0.25f + reveal * 0.75f)
-        if (cacheBands) {
-            val bands = data.bands ?: bakeTrails(data, reach).also { data.bands = it }
-            canvas.scale(1f, flat)
-            val paint = k.fill
-            k.additive(paint, f.night)
-            paint.alpha = (opacity * 255).toInt()
-            for (i in bands.indices) bands[i].draw(canvas, f.t, paint)
-            k.reset(paint)
-            canvas.restoreToCount(saved)
-            return
-        }
-        if (!measureVisibleOrbits(canvas, flat)) {
-            canvas.restoreToCount(saved)
-            return
-        }
-        val p = k.stroke
-        p.shader = null
-        k.additive(p, f.night)
-        val length = 0.35f + reveal * 0.65f
-        for (i in data.radius.indices) {
-            val r = data.radius[i]
-            if (r < minRadius || r > maxRadius) continue
-            val headDeg = data.angle[i] + f.t * data.velocity[i]
-            val sweep = data.sweep[i] * length
-            if (!arcInClip(headDeg, sweep)) continue
-            val a = data.opacity[i] * opacity
-            val width = data.width[i]
-            k.rect.set(-r, -r * flat, r, r * flat)
-            p.color = data.color[i]
-            p.alpha = a.toInt().coerceIn(0, 255)
-            p.strokeWidth = width
-            canvas.drawArc(k.rect, headDeg - sweep, sweep, false, p)
-            if (data.hot[i]) {
-                // A brighter head on hot trails reads as the leading edge of the exposure.
-                p.alpha = (a * 0.8f).toInt().coerceIn(0, 255)
-                p.strokeWidth = width * 1.6f
-                if (arcInClip(headDeg, sweep * 0.2f)) canvas.drawArc(k.rect, headDeg - sweep * 0.2f, sweep * 0.2f, false, p)
-                if (!f.night) {
-                    // Second ink, offset like a riso misregistration.
-                    canvas.save()
-                    canvas.translate(2.6f, 1.8f)
-                    p.color = f.c1
-                    p.alpha = (a * 0.35f).toInt().coerceIn(0, 255)
-                    p.strokeWidth = width
-                    canvas.drawArc(k.rect, headDeg - sweep, sweep, false, p)
-                    canvas.restore()
+        canvas.withTranslation(cx, cy) {
+            canvas.rotate(tilt)
+            val reveal = smooth(f.reveal)
+            val data = trailsFor(f, if (cacheBands) count else (count * f.detail).toInt(), seed, reach)
+            val opacity = brightness * (0.55f + f.amount * 0.45f) * (0.25f + reveal * 0.75f)
+            if (cacheBands) {
+                val bands = data.bands ?: bakeTrails(data, reach).also { data.bands = it }
+                canvas.scale(1f, flat)
+                val paint = k.fill
+                k.additive(paint, f.night)
+                paint.alpha = (opacity * 255).toInt()
+                for (i in bands.indices) bands[i].draw(canvas, f.t, paint)
+                k.reset(paint)
+                return@withTranslation
+            }
+            if (!measureVisibleOrbits(canvas, flat)) {
+                return@withTranslation
+            }
+            val p = k.stroke
+            p.shader = null
+            k.additive(p, f.night)
+            val length = 0.35f + reveal * 0.65f
+            for (i in data.radius.indices) {
+                val r = data.radius[i]
+                if (r < minRadius || r > maxRadius) continue
+                val headDeg = data.angle[i] + f.t * data.velocity[i]
+                val sweep = data.sweep[i] * length
+                if (!arcInClip(headDeg, sweep)) continue
+                val a = data.opacity[i] * opacity
+                val width = data.width[i]
+                k.rect.set(-r, -r * flat, r, r * flat)
+                p.color = data.color[i]
+                p.alpha = a.toInt().coerceIn(0, 255)
+                p.strokeWidth = width
+                canvas.drawArc(k.rect, headDeg - sweep, sweep, false, p)
+                if (data.hot[i]) {
+                    // A brighter head on hot trails reads as the leading edge of the exposure.
+                    p.alpha = (a * 0.8f).toInt().coerceIn(0, 255)
+                    p.strokeWidth = width * 1.6f
+                    if (arcInClip(headDeg, sweep * 0.2f)) canvas.drawArc(k.rect, headDeg - sweep * 0.2f, sweep * 0.2f, false, p)
+                    if (!f.night) {
+                        // Second ink, offset like a riso misregistration.
+                        canvas.withTranslation(2.6f, 1.8f) {
+                            p.color = f.c1
+                            p.alpha = (a * 0.35f).toInt().coerceIn(0, 255)
+                            p.strokeWidth = width
+                            drawArc(k.rect, headDeg - sweep, sweep, false, p)
+                        }
+                    }
                 }
             }
+            k.reset(p)
         }
-        k.reset(p)
-        canvas.restoreToCount(saved)
     }
 
     /** Angle runs across each texture and radius down it. A brighter tip marks the leading edge. */

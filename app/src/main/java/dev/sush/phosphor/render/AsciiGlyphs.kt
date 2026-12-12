@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.core.graphics.createBitmap
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 
 /**
@@ -41,7 +42,7 @@ internal class AsciiGlyphs {
         }
         val cols = 16
         val rows = (CHARS.length + cols - 1) / cols
-        val full = Bitmap.createBitmap(cols * PX_W, rows * PX_H, Bitmap.Config.ARGB_8888)
+        val full = createBitmap(cols * PX_W, rows * PX_H, Bitmap.Config.ARGB_8888)
         val c = Canvas(full)
         for (i in CHARS.indices) {
             val x = (i % cols) * PX_W
@@ -54,7 +55,7 @@ internal class AsciiGlyphs {
 
         // A 24 x 24 cell tile of sparse, dim glyphs.
         val tc = 24
-        val t = Bitmap.createBitmap(tc * PX_W, tc * PX_H, Bitmap.Config.ARGB_8888)
+        val t = createBitmap(tc * PX_W, tc * PX_H, Bitmap.Config.ARGB_8888)
         val tcv = Canvas(t)
         for (r in 0 until tc) for (q in 0 until tc) {
             val v = fraction(r * 131 + q * 17 + 5)

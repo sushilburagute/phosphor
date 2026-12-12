@@ -4,6 +4,14 @@
 
 This file preserves results reported for earlier commits and branches. Counts, warnings, APK sizes, and screenshots describe those builds, not necessarily the current checkout. Re-run the [standard checks](TESTING.md#standard-checks) to validate a new change; do not infer physical-device coverage from JVM tests or earlier emulator checks.
 
+## Studio integration on 2026-12-12
+
+- On Windows with Android SDK 36, the full JVM run with PHOSPHOR_PREVIEWS=1 and PHOSPHOR_REEL=1 passed 143 tests with no skips. This includes a Basalt QR fixture from the web encoder. The five-scene README animation decodes as 40 frames at 759 × 360.
+- Three instrumentation tests passed on a disposable API 36.1 Medium Phone emulator. They covered read-only file sharing, activity recreation and cancellation followed by applying a live wallpaper. Android reported the debug service as active. This run caught a recursive surface update in setTouchEventsEnabled before the fix. It preceded the final QR fallback and thumbnail fade changes.
+- The benchmark APK built. Android lint reported no errors and 13 toolchain or dependency update suggestions. Detekt and ktlint are separate advisory reports. The release runtime manifest covers 63 artifacts.
+- Eight Node tests passed. Local headless Chrome exported a 3840 × 2160 desktop PNG and a 1440 × 3200 phone PNG. The app's ZXing decoder read all five generated QR payloads with the pure barcode fallback. Browser installation, offline service worker updates and device-to-device transfer still need testing.
+- No signed production release, hosted Actions run or physical handset measurement was performed. The benchmark targets in [Testing](TESTING.md) remain unverified.
+
 ## Gallery scrolling
 
 On 2026-11-21, two debug builds of the 17-preset catalog ran on the same Android 16 emulator at 1080 × 2400 with host RTX 4060 graphics and ART speed compilation. Each run opened Explore in a fresh process, waited three seconds, reset `dumpsys gfxinfo`, then swiped five times down the gallery and five times back. Each swipe lasted 350 ms. Values are medians of three runs per build.

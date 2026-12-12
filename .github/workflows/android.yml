@@ -33,6 +33,7 @@ jobs:
             echo "::error::Select main to run a release."
             exit 1
           fi
+          node --test tools/release-changelog.test.mjs
           node tools/release-changelog.mjs "$BUMP"
       - uses: actions/setup-java@v4
         with:
@@ -59,7 +60,15 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match version.properties (v$version)" >&2
             exit 1
           fi
-      - run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
+      - run: ./gradlew :app:verifyRuntimeDependencies testDebugUnitTest lintDebug assembleDebug assembleRelease
+      - run: node tools/check-apk.mjs app/build/outputs/apk/release/app-release-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: unsigned-release
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          overwrite: true
       - uses: actions/upload-artifact@v4
         with:
           name: phosphor-${{ steps.version.outputs.apk_version }}-debug
@@ -86,7 +95,9 @@ jobs:
             app/build/reports/phosphor-legibility.txt
             app/build/reports/tests/
 
-  publish-debug:
+  publish:
+    environment: production
+    concurrency: phosphor-production
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
@@ -94,15 +105,37 @@ jobs:
       contents: write
     env:
       RELEASE_VERSION: ${{ needs.build.outputs.apk_version }}
-      APK_NAME: phosphor-${{ needs.build.outputs.apk_version }}-debug
+      APK_NAME: phosphor-${{ needs.build.outputs.apk_version }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ env.APK_NAME }}
-          path: ${{ runner.temp }}/debug-apk
+          name: unsigned-release
+          path: ${{ runner.temp }}/unsigned
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;35.0.0'
+      - name: Sign and check production certificate before tagging
+        env:
+          KEYSTORE: ${{ secrets.PHOSPHOR_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.PHOSPHOR_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.PHOSPHOR_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PHOSPHOR_KEY_ALIAS }}
+          EXPECTED: ${{ vars.PHOSPHOR_CERT_SHA256 }}
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f production.jks' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > production.jks
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" sign --ks production.jks --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$APK_NAME.apk" unsigned/app-release-unsigned.apk
+          actual=$("$signer" verify --print-certs "$APK_NAME.apk" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')
+          [[ "$actual" =~ ^[a-f0-9]{64}$ && "$actual" == "$EXPECTED" ]]
+          sha256sum "$APK_NAME.apk" > "$APK_NAME.apk.sha256"
       - uses: actions/download-artifact@v4
         with:
           name: release-metadata
@@ -112,7 +145,6 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          destination="releases/$APK_NAME.apk"
           tag="refs/tags/v$RELEASE_VERSION"
           if git show-ref --verify --quiet "$tag"; then
             if [[ "$(git rev-parse "$tag^")" != "$GITHUB_SHA" ||
@@ -122,10 +154,7 @@ jobs:
             fi
           else
             cp "$RUNNER_TEMP/release-metadata/"{version.properties,CHANGELOG.md} .
-            mkdir -p releases
-            cp "$RUNNER_TEMP/debug-apk/app-debug.apk" "$destination"
             git add -- version.properties CHANGELOG.md
-            git add -f -- "$destination"
             git commit -m "Release v$RELEASE_VERSION" -m "Release-Run: $GITHUB_RUN_ID"
             git tag "v$RELEASE_VERSION"
             if ! git push --atomic --force-with-lease="refs/heads/main:$GITHUB_SHA" origin HEAD:refs/heads/main "$tag"; then
@@ -133,26 +162,27 @@ jobs:
               exit 1
             fi
           fi
-          git show "$tag:$destination" > "$RUNNER_TEMP/$APK_NAME.apk"
+          git show "$tag:version.properties" | cmp - "$RUNNER_TEMP/release-metadata/version.properties"
       - name: Publish the tagged GitHub Release with its APK
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           tag="v$RELEASE_VERSION"
-          asset="phosphor-$RELEASE_VERSION-debug.apk"
+          asset="$APK_NAME.apk"
           cp "$RUNNER_TEMP/release-metadata/release-notes.md" "$RUNNER_TEMP/release-notes.md"
-          printf '\nThis CI debug APK may use a different signing key from your installed copy. If Android requires a reinstall, uninstalling clears saved looks and imported photos.\n' >> "$RUNNER_TEMP/release-notes.md"
+          printf '\nMoving from a legacy debug build? Export your looks and photos before uninstalling. Verify the SHA-256 checksum before installing.\n' >> "$RUNNER_TEMP/release-notes.md"
           if release=$(gh release view "$tag" --json isDraft,assets); then
             if [[ "$(jq -r .isDraft <<< "$release")" == false ]]; then
               jq -e --arg name "$asset" 'any(.assets[]; .name == $name and .state == "uploaded")' <<< "$release"
+              jq -e --arg name "$asset.sha256" 'any(.assets[]; .name == $name and .state == "uploaded")' <<< "$release"
               exit 0
             fi
           else
             gh release create "$tag" --verify-tag --draft --title "Phosphor $RELEASE_VERSION" \
               --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
-          gh release upload "$tag" "$RUNNER_TEMP/$asset" --clobber
+          gh release upload "$tag" "$RUNNER_TEMP/$asset" "$RUNNER_TEMP/$asset.sha256" --clobber
           id=$(gh release view "$tag" --json databaseId --jq .databaseId)
           gh api --silent --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" \
             -F draft=false -f make_latest=legacy -F "body=@$RUNNER_TEMP/release-notes.md"

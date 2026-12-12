@@ -37,6 +37,10 @@ import dev.sush.phosphor.platform.RotationMode
 import dev.sush.phosphor.platform.SavedLook
 import java.time.LocalDate
 import java.util.Calendar
+import java.time.ZonedDateTime
+import java.time.Instant
+import androidx.compose.ui.res.stringResource
+import dev.sush.phosphor.R
 
 @Composable
 internal fun RotationDialog(initial: LookRotation, looks: List<SavedLook>, live: Boolean,
@@ -60,11 +64,33 @@ internal fun RotationDialog(initial: LookRotation, looks: List<SavedLook>, live:
         RotationMode.DAILY -> daily.size >= 2 && weekdays != 0
         RotationMode.DAY_EVENING -> dayId in ids && eveningId in ids && dayId != eveningId && day < evening
     }
+    val chosen = when (mode) {
+        RotationMode.DAILY -> daily
+        RotationMode.DAY_EVENING -> listOfNotNull(dayId, eveningId)
+        RotationMode.OFF -> emptyList()
+    }
+    val firstDay = if (mode == initial.mode && chosen == initial.lookIds) initial.firstDay else LocalDate.now().toEpochDay()
+    val schedule = LookRotation(mode, chosen, firstDay, day, evening, hours, weekdays, shuffle)
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Rotate saved looks") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Segmented(RotationMode.entries.map { Triple(it, it.label, null) }, mode, { mode = it })
                 if (mode != RotationMode.OFF) {
+                    if (valid) {
+                        val context = LocalContext.current
+                        val preview = remember(schedule, looks) {
+                            val now = ZonedDateTime.now()
+                            generateSequence(schedule.resolve(looks, now)) { slot ->
+                                schedule.resolve(looks, Instant.ofEpochMilli(slot.endsAt).atZone(now.zone))
+                                    ?.takeIf { it.endsAt > slot.endsAt }
+                            }.take(3).toList()
+                        }
+                        Text(stringResource(R.string.library_schedule))
+                        preview.forEach { slot ->
+                            Text(DateFormat.format(if (DateFormat.is24HourFormat(context)) "EEE HH:mm" else "EEE h:mm a",
+                                slot.startsAt).toString() + "  ·  " + slot.look.name)
+                        }
+                    }
                     if (!live) Text("Set Phosphor as your live wallpaper. A manually applied look stays until the next scheduled change.")
                     if (looks.size < 2) Text("Save at least two looks to create a rotation.")
                 }
@@ -124,13 +150,7 @@ internal fun RotationDialog(initial: LookRotation, looks: List<SavedLook>, live:
             }
         },
         confirmButton = { TextButton(enabled = valid, onClick = {
-            val chosen = when (mode) {
-                RotationMode.DAILY -> daily
-                RotationMode.DAY_EVENING -> listOfNotNull(dayId, eveningId)
-                RotationMode.OFF -> emptyList()
-            }
-            val firstDay = if (mode == initial.mode && chosen == initial.lookIds) initial.firstDay else LocalDate.now().toEpochDay()
-            onSave(LookRotation(mode, chosen, firstDay, day, evening, hours, weekdays, shuffle))
+            onSave(schedule)
         }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

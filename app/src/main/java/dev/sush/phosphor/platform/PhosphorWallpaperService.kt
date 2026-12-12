@@ -13,7 +13,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.database.ContentObserver
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
 import android.os.Handler
@@ -26,10 +25,12 @@ import android.util.Log
 import android.view.SurfaceHolder
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
+import androidx.core.graphics.createBitmap
 import dev.sush.phosphor.model.ScenePalette
 import dev.sush.phosphor.model.WallpaperCatalog
 import dev.sush.phosphor.model.WallpaperSettings
 import dev.sush.phosphor.render.LiveRenderQuality
+import dev.sush.phosphor.render.RenderKit
 import dev.sush.phosphor.render.WallpaperFrameScheduler
 import dev.sush.phosphor.render.WallpaperRenderer
 
@@ -43,11 +44,19 @@ class PhosphorWallpaperService : WallpaperService() {
         private val quality = LiveRenderQuality()
         private val store = SettingsStore(this@PhosphorWallpaperService)
         private val powerManager = getSystemService(PowerManager::class.java)
+        private var thermal = ThermalBudget.NORMAL
+        private val monitor = if (Build.VERSION.SDK_INT >= 29) ThermalMonitor(powerManager) { budget ->
+            if (!destroyed && thermal != budget) {
+                thermal = budget
+                restartFrames()
+            }
+        } else null
         private val keyguard = getSystemService(KeyguardManager::class.java)
         private val lockReveal = WallpaperReveal()
         private var settings = WallpaperSettings()
         private var battery = WallpaperBatteryState()
         private var surfaceReady = false
+        private var touchEnabled = false
         private var visible = false
         private var destroyed = false
         private var screenInteractive = powerManager.isInteractive
@@ -123,8 +132,16 @@ class PhosphorWallpaperService : WallpaperService() {
                 if (intent?.action != Intent.ACTION_BATTERY_CHANGED) refreshDeviceState()
                 when (intent?.action) {
                     Intent.ACTION_BATTERY_CHANGED -> {
+                        val previous = battery
                         battery = WallpaperPowerPolicy.fromIntent(intent)
-                        if (profile == resolvePowerProfile()) return
+                        if (profile == resolvePowerProfile()) {
+                            if ((settings.chargingGlow && previous.charging != battery.charging) ||
+                                (settings.batteryReactive && previous != battery)) {
+                                updateBatteryEffects()
+                                requestFrame()
+                            }
+                            return
+                        }
                     }
                     Intent.ACTION_SCREEN_OFF -> {
                         playback.lock()
@@ -197,7 +214,13 @@ class PhosphorWallpaperService : WallpaperService() {
         override fun onTouchEvent(event: MotionEvent) {
             if (!visible || !motionEnabled() || !settings.touch || profile.energySaving || isLocked()) return
             if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
-                renderer.effects.ripple(event.x / width, event.y / height, SystemClock.uptimeMillis())
+                val now = SystemClock.uptimeMillis()
+                renderer.effects.ripple(event.x / width, event.y / height, now)
+                if (settings.playback == dev.sush.phosphor.model.Playback.SETTLE) {
+                    val resting = playback.scale(settings.playback, now) == 0f
+                    playback.show(now)
+                    if (resting) restartFrames()
+                }
                 requestFrame()
             }
         }
@@ -207,10 +230,12 @@ class PhosphorWallpaperService : WallpaperService() {
             if (isPreview || destroyed || !visible || !surfaceReady || !screenInteractive) return
             val slot = store.currentSlot() ?: return
             val previous = settings
+            val previousFrame = frameSettings
+            val spareCapacity = quality.scale >= .72f && thermal == ThermalBudget.NORMAL
             store.applySlot(slot)
-            if (previous != settings && lastFrame == 0L && !isLocked() && motionEnabled() &&
+            if (spareCapacity && previous != settings && lastFrame == 0L && !isLocked() && motionEnabled() &&
                 !previous.reducedMotion && !profile.energySaving && previous.imagePath == null && settings.imagePath == null) {
-                outgoing = previous
+                outgoing = previousFrame
                 fadeAt = SystemClock.uptimeMillis()
             }
             handler.postDelayed(rotate, (slot.endsAt - System.currentTimeMillis()).coerceAtLeast(1L))
@@ -223,11 +248,16 @@ class PhosphorWallpaperService : WallpaperService() {
         }
 
         private fun refreshSettings() {
-            if (destroyed) return
+            if (destroyed) {
+                return
+            }
             val next = currentSettings()
             if (settings == next) return
             outgoing = null
             val paletteChanged = settings.seed != next.seed || settings.lighting != next.lighting ||
+                settings.depth != next.depth || settings.studioLayers != next.studioLayers ||
+                settings.adaptiveContrast != next.adaptiveContrast || settings.seasonal != next.seasonal ||
+                settings.solarLighting != next.solarLighting ||
                 settings.shadeTop != next.shadeTop || settings.shadeBottom != next.shadeBottom || settings.presetId != next.presetId || settings.imagePath != next.imagePath ||
                 settings.imageFocusX != next.imageFocusX || settings.imageFocusY != next.imageFocusY ||
                 settings.darken != next.darken || settings.intensity != next.intensity ||
@@ -242,6 +272,7 @@ class PhosphorWallpaperService : WallpaperService() {
         override fun onVisibilityChanged(visible: Boolean) {
             if (visible && !this.visible) playback.show(SystemClock.uptimeMillis())
             this.visible = visible
+            if (Build.VERSION.SDK_INT >= 29) monitor?.watch(visible && !destroyed)
             if (visible) {
                 refreshDeviceState()
                 refreshSettings()
@@ -306,9 +337,14 @@ class PhosphorWallpaperService : WallpaperService() {
 
         private fun isLocked(): Boolean = !isPreview && (ambient || (!userPresent && keyguardLocked))
 
-        private fun resolvePowerProfile() = WallpaperPowerPolicy.resolve(
+        private fun resolvePowerProfile() = thermal.apply(WallpaperPowerPolicy.resolve(
             settings, systemSaver, battery.percent, battery.charging, locked = isLocked(),
-        )
+        ))
+
+        private fun updateBatteryEffects() {
+            renderer.effects.batteryPercent = battery.percent
+            renderer.effects.charging = battery.charging
+        }
 
         // The camera moves toward the next launcher page, so objects move in the opposite direction.
         private fun pageOffset(value: Float): Float =
@@ -324,15 +360,26 @@ class PhosphorWallpaperService : WallpaperService() {
             quality.restartSampling()
             // Configuration and power broadcasts refresh these values outside the draw loop.
             profile = resolvePowerProfile()
+            updateBatteryEffects()
+            renderer.effects.coordinates = if (settings.solarLighting || settings.seasonal) {
+                Weather.coordinates(this@PhosphorWallpaperService)
+            } else null
             syncWeather()
             preset = WallpaperCatalog.find(settings.presetId)
             frameSettings = settings.copy(
                 speed = 1f, // phase already includes the chosen speed and battery policy
+                gpuEffects = settings.gpuEffects && thermal == ThermalBudget.NORMAL && !profile.energySaving,
                 reducedMotion = settings.reducedMotion || !ValueAnimator.areAnimatorsEnabled(),
                 darken = if (ambient) maxOf(settings.darken, 0.65f) else settings.darken,
             )
             if (profile.energySaving || !settings.wakeReveal || !motionEnabled()) revealStart = -1L
-            setTouchEventsEnabled(settings.touch && motionEnabled() && !profile.energySaving)
+            // Updating window flags can synchronously recreate the surface on Android 16.
+            // Record the transition before re-entering the framework.
+            val wantsTouch = settings.touch && motionEnabled() && !profile.energySaving
+            if (touchEnabled != wantsTouch) {
+                touchEnabled = wantsTouch
+                setTouchEventsEnabled(wantsTouch)
+            }
             handler.removeCallbacks(relight)
             val running = isPreview || playback.scale(settings.playback, SystemClock.uptimeMillis()) > 0f
             music.update(this@PhosphorWallpaperService, running && visible && surfaceReady && !destroyed && motionEnabled() && settings.allowsMusic(profile))
@@ -356,7 +403,7 @@ class PhosphorWallpaperService : WallpaperService() {
         private fun requestFrame() {
             if (visible && surfaceReady && !destroyed && !ambient) {
                 val slow = !isPreview && playback.scale(settings.playback, SystemClock.uptimeMillis()) < .5f
-                frames.request(if (slow) minOf(15, profile.fps) else profile.fps)
+                frames.request(if (slow) minOf(15, profile.fps) else quality.fps(profile.fps))
             }
         }
 
@@ -379,7 +426,8 @@ class PhosphorWallpaperService : WallpaperService() {
                 music.stop()
                 tilt.stop()
             }
-            if (!motion || profile.energySaving || now - fadeAt >= 650L) outgoing = null
+            if (!motion || profile.energySaving || thermal != ThermalBudget.NORMAL ||
+                quality.scale < .72f || now - fadeAt >= FADE_MS) outgoing = null
             lastFrame = now
             if (visible) {
                 lockReveal.transitionTo(isLocked(), settings.unlockAnimation && motion && !profile.energySaving,
@@ -399,12 +447,12 @@ class PhosphorWallpaperService : WallpaperService() {
             }
             val animating = motion && settings.speed > 0f && rate > 0f
             val revealing = motion && (reveal < 1f || lockReveal.isRunning(now))
-            val detail = when {
+            val detail = minOf(thermal.density, when {
                 frameSettings.reducedMotion || settings.speed == 0f -> 1f
                 profile.motionScale == 0f -> drawnDetail
                 profile.energySaving -> minOf(quality.scale, 0.48f)
                 else -> quality.scale
-            }
+            })
             val sample = visible && animating && !force
             val start = if (sample) SystemClock.elapsedRealtimeNanos() else 0L
             var drawn = false
@@ -415,10 +463,10 @@ class PhosphorWallpaperService : WallpaperService() {
                 if (canvas != null) {
                     renderer.musicSpectrum = music.current(now)
                     val layer = outgoing?.let { old ->
-                        renderer.draw(canvas, width, height, phase, WallpaperCatalog.find(old.presetId),
-                            old.copy(speed = 1f), detailScale = detail)
+                        renderer.draw(canvas, width, height, phase, WallpaperCatalog.find(old.presetId), old,
+                            drawnScrollX, drawnScrollY, detailScale = detail, tiltX = drawnTiltX, tiltY = drawnTiltY)
                         canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(),
-                            ((now - fadeAt) * 255 / 650).toInt().coerceIn(0, 255))
+                            (RenderKit.smooth((now - fadeAt) / FADE_MS.toFloat()) * 255).toInt())
                     }
                     renderer.draw(
                         canvas, width, height, phase,
@@ -442,7 +490,8 @@ class PhosphorWallpaperService : WallpaperService() {
                         surfaceHolder.unlockCanvasAndPost(canvas)
                         if (drawn) {
                             drawnDetail = detail
-                            if (sample) quality.posted(start, SystemClock.elapsedRealtimeNanos(), profile.fps)
+                            if (sample) quality.posted(start, SystemClock.elapsedRealtimeNanos(),
+                                if (rate < .5f) minOf(15, profile.fps) else quality.fps(profile.fps))
                         }
                     } catch (_: IllegalStateException) {
                         // A surface can be removed between acquiring and posting its canvas.
@@ -454,7 +503,8 @@ class PhosphorWallpaperService : WallpaperService() {
             if (animating || revealing || outgoing != null || (motion && settings.parallax && pageMotion.moving) ||
                 (motion && settings.touch && !profile.energySaving && renderer.effects.moving(now))) {
                 requestFrame()
-            } else if (visible && !ambient && settings.lighting == Lighting.DAYLIGHT && !profile.energySaving) {
+            } else if (visible && !ambient && (settings.lighting == Lighting.DAYLIGHT ||
+                settings.solarLighting || settings.seasonal) && !profile.energySaving) {
                 handler.removeCallbacks(relight)
                 handler.postDelayed(relight, 60000L - System.currentTimeMillis() % 60000L)
             }
@@ -476,7 +526,7 @@ class PhosphorWallpaperService : WallpaperService() {
         override fun onComputeColors(): WallpaperColors {
             cachedColors?.let { return it }
             // A stable representative frame prevents palette flicker as the animation moves.
-            val bitmap = Bitmap.createBitmap(96, 192, Bitmap.Config.ARGB_8888)
+            val bitmap = createBitmap(96, 192)
             val paletteRenderer = WallpaperRenderer()
             return try {
                 paletteRenderer.draw(
@@ -514,6 +564,7 @@ class PhosphorWallpaperService : WallpaperService() {
 
         override fun onDestroy() {
             destroyed = true
+            if (Build.VERSION.SDK_INT >= 29) monitor?.watch(false)
             weatherPrefs.unregisterOnSharedPreferenceChangeListener(weatherListener)
             weatherScope.cancel()
             music.stop()
@@ -533,5 +584,6 @@ class PhosphorWallpaperService : WallpaperService() {
 
     private companion object {
         const val REVEAL_MS = 1500L
+        const val FADE_MS = 260L
     }
 }

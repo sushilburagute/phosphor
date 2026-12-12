@@ -8,6 +8,11 @@ package dev.sush.phosphor.render
 internal class LiveRenderQuality {
     private var tier = 0
     val scale: Float get() = SCALES[tier]
+    fun fps(requested: Int): Int = when {
+        tier >= 4 -> minOf(requested, 15)
+        tier >= 2 -> minOf(requested, 30)
+        else -> requested
+    }
 
     private var previousStart = 0L
     private var previousDraw = 0L

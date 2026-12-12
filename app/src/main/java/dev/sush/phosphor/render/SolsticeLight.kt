@@ -16,6 +16,10 @@ import kotlin.math.atan2
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+internal val Frame.sunX get() = 610f + sin(t * .23f) * 128f * amount + shiftX(.32f) + 176f * variation(645)
+internal val Frame.sunY get() = h * .68f + shiftY(.32f) - minOf(74f, h * .047f) *
+    (.65f + .38f * sin(t * .23f + 1.57f) * amount + depth * 2.6f)
+
 /** Two depths of haze scatter light from the same solar disc. Changing the gaps between
  * the illuminated volumes leaves soft spokes of unlit sky between them. */
 internal class SolsticeLight(private val kit: RenderKit) {
@@ -31,10 +35,10 @@ internal class SolsticeLight(private val kit: RenderKit) {
         if (distant == null || rose != f.c1 || amber != f.c2) prepare(f.c1, f.c2)
         val radius = minOf(74f, f.h * 0.047f)
         val elevation = sin(f.t * .23f + 1.57f) * f.amount
-        val y = f.h * .68f + f.shiftY(.32f) - radius * (.65f + .38f * elevation)
+        val y = f.sunY
         val warmth = if (f.liveColors) .5f + .5f * elevation else .5f
         val reveal = smooth(f.reveal)
-        val span = f.h * 0.63f
+        val span = f.h * (0.63f + .085f * f.audio(.34f))
         val wind = sin(f.t * .32f) * f.amount + .26f * f.offsetX
         val passing = sin(f.t * .47f + 1.1f) * f.amount
         val mode = kit.modeFor(f)

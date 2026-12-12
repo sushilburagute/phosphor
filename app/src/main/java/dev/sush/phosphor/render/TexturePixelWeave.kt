@@ -2,6 +2,7 @@ package dev.sush.phosphor.render
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
@@ -22,33 +23,32 @@ internal class TexturePixelWeave {
         val spacing = maxOf(1000f / columns, f.h / 300f)
         if (spacing != pitch || height != f.h) build(spacing, f.h)
 
-        val save = canvas.save()
-        canvas.translate(f.shiftX(0.27f), f.shiftY(0.27f))
-        for (i in bands.indices) {
-            val points = bands[i]
-            if (points.count == 0) continue
-            val light = (i % LEVELS + 1f) / LEVELS
-            val accent = if (i < LEVELS) f.c1 else f.c2
-            ink.color = mix(f.c0, accent, 0.04f + light * 0.86f)
-            ink.strokeWidth = pitch * (0.20f + 0.51f * light)
-            canvas.drawPoints(points.xy, 0, points.count, ink)
-        }
+        canvas.withTranslation(f.shiftX(0.27f), f.shiftY(0.27f)) {
+            for (i in bands.indices) {
+                val points = bands[i]
+                if (points.count == 0) continue
+                val light = (i % LEVELS + 1f) / LEVELS
+                val accent = if (i < LEVELS) f.c1 else f.c2
+                ink.color = mix(f.c0, accent, 0.04f + light * 0.86f)
+                ink.strokeWidth = pitch * (0.20f + 0.51f * light)
+                drawPoints(points.xy, 0, points.count, ink)
+            }
 
-        // Fade down at each hop and switch on the next cell. The surrounding grid stays put.
-        ink.color = f.c2
-        ink.strokeWidth = pitch * 0.59f
-        for (glint in glints) {
-            val cycles = f.t * glint.rate + glint.phase
-            val progress = (cycles - floor(cycles)) * 4f
-            if (progress >= 3f) continue
-            val cell = progress.toInt()
-            val pulse = 1f - abs(2f * (progress - cell) - 1f)
-            ink.alpha = (215f * f.amount * smooth(pulse)).toInt()
-            if (ink.alpha > 0) {
-                canvas.drawPoint(glint.x + cell * glint.dx, glint.y + cell * glint.dy, ink)
+            // Fade down at each hop and switch on the next cell. The surrounding grid stays put.
+            ink.color = f.c2
+            ink.strokeWidth = pitch * 0.59f
+            for (glint in glints) {
+                val cycles = f.t * glint.rate + glint.phase
+                val progress = (cycles - floor(cycles)) * 4f
+                if (progress >= 3f) continue
+                val cell = progress.toInt()
+                val pulse = 1f - abs(2f * (progress - cell) - 1f)
+                ink.alpha = (215f * f.amount * smooth(pulse)).toInt()
+                if (ink.alpha > 0) {
+                    drawPoint(glint.x + cell * glint.dx, glint.y + cell * glint.dy, ink)
+                }
             }
         }
-        canvas.restoreToCount(save)
     }
 
     private fun build(spacing: Float, frameHeight: Float) {

@@ -9,6 +9,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Shader
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
@@ -22,9 +24,11 @@ import kotlin.math.sqrt
 internal class TextureBasalt {
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val path = Path()
+    private val screen = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SCREEN)
     private val noise = SpaceNoise(281)
     private var stone: Bitmap? = null
     private var sceneHeight = 0f
+    private var sceneSeed = 0
     private var meshRows = 0
     private var vertices = FloatArray(0)
     private var relief = FloatArray(0)
@@ -34,7 +38,10 @@ internal class TextureBasalt {
     private var mineral = 0
 
     fun draw(canvas: Canvas, f: Frame) {
-        if (stone == null || sceneHeight != f.h) bake(f.h)
+        if (stone == null || sceneHeight != f.h || sceneSeed != f.seed) {
+            sceneSeed = f.seed
+            bake(f.h)
+        }
         if (ground != f.c0 || slate != f.c1 || mineral != f.c2) {
             ground = f.c0
             slate = f.c1
@@ -42,7 +49,7 @@ internal class TextureBasalt {
             lights.fill(null)
         }
         val sweep = if (f.liveColors) .43f * f.amount * sin(f.t * .46f) else 0f
-        val light = (.51f + f.composition * .78f + sweep + .12f * f.offsetX).coerceIn(0f, 1f)
+        val light = (.51f + f.composition * .78f + .26f * f.audio(.14f) + sweep + .12f * f.offsetX).coerceIn(0f, 1f)
         val step = (light * lights.lastIndex).roundToInt()
         ink.colorFilter = lights[step] ?: lighting(step.toFloat() / lights.lastIndex).also { lights[step] = it }
         var i = 0
@@ -55,7 +62,17 @@ internal class TextureBasalt {
                 i++
             }
         }
+        val sheen = f.depth * .54f + .15f * f.audio(.56f)
+        // Modulate the film of skylight without invalidating the cached material.
+        ink.alpha = ((1f + minOf(0f, sheen)) * 255).toInt()
         canvas.drawBitmapMesh(checkNotNull(stone), MESH_COLS, meshRows, vertices, 0, null, 0, ink)
+        if (sheen > 0f) {
+            ink.alpha = (255 * sheen).toInt()
+            ink.xfermode = screen
+            canvas.drawBitmapMesh(checkNotNull(stone), MESH_COLS, meshRows, vertices, 0, null, 0, ink)
+            ink.xfermode = null
+        }
+        ink.alpha = 255
         ink.colorFilter = null
     }
 
@@ -82,7 +99,7 @@ internal class TextureBasalt {
     private fun bake(h: Float) {
         sceneHeight = h
         val scale = minOf(0.74f, 1560f / (h + 2f * MARGIN))
-        val bitmap = Bitmap.createBitmap(ceil(WIDTH * scale).toInt().coerceAtLeast(1),
+        val bitmap = createBitmap(ceil(WIDTH * scale).toInt().coerceAtLeast(1),
             ceil((h + 2f * MARGIN) * scale).toInt(), Bitmap.Config.ARGB_8888)
         val surface = Canvas(bitmap)
         surface.drawColor(Color.rgb(6, 1, 2))
@@ -90,7 +107,7 @@ internal class TextureBasalt {
         surface.translate(MARGIN, MARGIN)
         val count = ceil((h + MARGIN + 390f) / ROW_STEP).toInt()
         val rows = (-3..count).map { row -> (-3..13).map { col ->
-            val seed = row * 14327 + col * 571
+            val seed = (row * 14327 + col * 571) xor sceneSeed
             PointF((col + (row and 1) * 0.5f + (fraction(seed) - 0.5f) * 0.53f) * COL_STEP,
                 (row + (fraction(seed + 37) - 0.5f) * 0.54f) * ROW_STEP)
         } }
@@ -105,14 +122,14 @@ internal class TextureBasalt {
                     val neighbor = rows[r + dr][c + dc]
                     boundary = clipCell(boundary, neighbor.x - center.x, neighbor.y - center.y)
                 }
-                drawColumn(surface, center, boundary, h, (r - 3) * 14327 + (c - 3) * 571)
+                drawColumn(surface, center, boundary, h, ((r - 3) * 14327 + (c - 3) * 571) xor sceneSeed)
             }
         }
         meshRows = ceil((h + 2f * MARGIN) / 55f).toInt().coerceIn(8, 72)
         relief = FloatArray((MESH_COLS + 1) * (meshRows + 1)) { i ->
             val x = (i % (MESH_COLS + 1)) * (bitmap.width - 1) / MESH_COLS
             val y = (i / (MESH_COLS + 1)) * (bitmap.height - 1) / meshRows
-            (Color.red(bitmap.getPixel(x, y)) / 65f).coerceIn(0f, 1f)
+            (Color.red(bitmap[x, y]) / 65f).coerceIn(0f, 1f)
         }
         vertices = FloatArray(relief.size * 2)
         stone?.recycle()

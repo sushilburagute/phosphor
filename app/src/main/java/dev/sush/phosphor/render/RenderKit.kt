@@ -12,6 +12,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
+import androidx.core.graphics.withTranslation
 
 /** Coordinates are 1000 units wide. The renderer freezes both phase and offsets in still mode. */
 class Frame {
@@ -19,6 +20,10 @@ class Frame {
     var t = 0f
     var amount = 0.6f
     var liveColors = true
+    var seed = 0
+    var depth = 0f
+    fun variation(salt: Int) = if (seed == 0) 0f else RenderKit.fraction(seed xor salt) - .5f
+    fun audio(band: Float) = music?.let { it.level(0, band) * it.blend } ?: 0f
     // Signed offset from the original composition, in [-0.5, 0.5].
     var composition = 0f
     internal var music: EchoSpectrum? = null
@@ -94,15 +99,14 @@ class RenderKit {
 
     fun glow(canvas: Canvas, shader: Shader?, x: Float, y: Float, rx: Float, ry: Float, opacity: Int, mode: Mode = Mode.NORMAL) {
         if (opacity <= 0 || rx <= 0f || ry <= 0f) return
-        val saved = canvas.save()
-        canvas.translate(x, y)
-        canvas.scale(rx, ry)
-        fill.shader = shader
-        fill.alpha = opacity.coerceIn(0, 255)
-        fill.style = Paint.Style.FILL
-        blend(fill, mode)
-        canvas.drawCircle(0f, 0f, 1f, fill)
-        canvas.restoreToCount(saved)
+        canvas.withTranslation(x, y) {
+            scale(rx, ry)
+            fill.shader = shader
+            fill.alpha = opacity.coerceIn(0, 255)
+            fill.style = Paint.Style.FILL
+            blend(fill, mode)
+            drawCircle(0f, 0f, 1f, fill)
+        }
         reset(fill)
     }
 

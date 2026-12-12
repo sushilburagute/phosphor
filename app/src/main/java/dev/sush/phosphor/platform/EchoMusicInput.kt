@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal fun WallpaperSettings.allowsMusic(profile: WallpaperPowerProfile): Boolean =
-    presetId == "ascii-echo" && musicReactive && !reducedMotion && speed > 0f && !profile.energySaving
+    dev.sush.phosphor.model.SceneRegistry.spec(presetId).supportsMusic && musicReactive && !reducedMotion && speed > 0f && !profile.energySaving
 
 internal enum class MusicStatus { IDLE, WAITING, RECEIVING, UNAVAILABLE }
 

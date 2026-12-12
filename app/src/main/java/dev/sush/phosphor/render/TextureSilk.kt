@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Shader
+import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import kotlin.math.sin
 
@@ -97,16 +98,15 @@ internal class TextureSilk(private val k: RenderKit, private val halftone: Halft
             val part = progress - j
             val gx = edge[j * 2] + (edge[j * 2 + 2] - edge[j * 2]) * part
             val gy = edge[j * 2 + 1] + (edge[j * 2 + 3] - edge[j * 2 + 1]) * part
-            val highlight = canvas.save()
-            canvas.translate(gx, gy)
-            val angle = kotlin.math.atan2(edge[j * 2 + 3] - edge[j * 2 + 1], edge[j * 2 + 2] - edge[j * 2])
-            canvas.rotate(Math.toDegrees(angle.toDouble()).toFloat())
-            // Satin scatters broadly along the weave with a sharp reflection
-            // across it. Keep the highlight near the tangent of the folded lip.
-            k.glow(canvas, k.glowA, 0f, 0f, 209f, 59f, 80, mode)
-            k.glow(canvas, k.glowB, 0f, 0f, 143f, 19f, 112, mode)
-            k.glow(canvas, k.glowWhite, 0f, 0f, 103f, 4f, 165, mode)
-            canvas.restoreToCount(highlight)
+            canvas.withTranslation(gx, gy) {
+                val angle = kotlin.math.atan2(edge[j * 2 + 3] - edge[j * 2 + 1], edge[j * 2 + 2] - edge[j * 2])
+                rotate(Math.toDegrees(angle.toDouble()).toFloat())
+                // Satin scatters broadly along the weave with a sharp reflection
+                // across it. Keep the highlight near the tangent of the folded lip.
+                k.glow(canvas, k.glowA, 0f, 0f, 209f, 59f, 80, mode)
+                k.glow(canvas, k.glowB, 0f, 0f, 143f, 19f, 112, mode)
+                k.glow(canvas, k.glowWhite, 0f, 0f, 103f, 4f, 165, mode)
+            }
         }
         halftone.ensure()
         p.shader = halftone.shader

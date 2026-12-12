@@ -3,7 +3,7 @@ package dev.sush.phosphor.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,17 +46,17 @@ internal fun MusicResponseControl(reactive: Boolean, onChange: (Boolean) -> Unit
     }
     val status by EchoMusicInput.status.collectAsState()
     val description = when {
-        !granted && (denied || reactive) -> "Allow microphone permission to visualize device playback. The ambient trace is active."
+        !granted && (denied || reactive) -> "Allow microphone permission to visualize device playback. Ambient motion is active."
         !reactive -> "Follow audio playing on this device. Android asks for microphone permission to read playback frequencies."
-        status == MusicStatus.RECEIVING -> "Following playback. Bass is on the left and treble is on the right."
-        status == MusicStatus.UNAVAILABLE -> "This audio output is unavailable. The ambient trace is active."
-        status == MusicStatus.WAITING -> "Waiting for playback. The trace drifts until a signal arrives."
+        status == MusicStatus.RECEIVING -> "Following playback. The scene responds to changes in frequency."
+        status == MusicStatus.UNAVAILABLE -> "This audio output is unavailable. Ambient motion is active."
+        status == MusicStatus.WAITING -> "Waiting for playback. The scene drifts until a signal arrives."
         else -> "Music response pauses in Still mode, at zero speed, and while saving battery."
     }
     ToggleRow("React to music", description, reactive && granted, { enabled ->
         if (enabled && !hasPermission()) request.launch(permission) else onChange(enabled)
     })
     if (!granted && (denied || reactive)) TextButton(onClick = {
-        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
     }) { Text("Open app permissions") }
 }

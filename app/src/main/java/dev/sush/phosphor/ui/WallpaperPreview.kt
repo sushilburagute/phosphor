@@ -88,7 +88,7 @@ internal open class PreviewView(context: Context) : View(context) {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_BATTERY_CHANGED) {
                 battery = WallpaperPowerPolicy.fromIntent(intent)
-                if (profile == resolvePowerProfile()) return
+                if (!settings.chargingGlow && !settings.batteryReactive && profile == resolvePowerProfile()) return
             } else {
                 refreshDeviceState()
                 if (intent?.action == Intent.ACTION_SCREEN_OFF) screenInteractive = false
@@ -115,6 +115,7 @@ internal open class PreviewView(context: Context) : View(context) {
         }
         this.preset = preset
         if (this.settings != settings) {
+            renderer.effects.coordinates = if (settings.solarLighting || settings.seasonal) dev.sush.phosphor.platform.Weather.coordinates(context) else null
             renderer.effects.weatherCode = if (settings.weather) dev.sush.phosphor.platform.Weather.cached(context) else null
             stillSettings = settings.copy(reducedMotion = true)
             playingSettings = settings.copy(speed = 1f)
@@ -153,6 +154,8 @@ internal open class PreviewView(context: Context) : View(context) {
         }
         val reveal = if (revealStart < 0 || !animate || profile.energySaving) 1f else
             ((now - revealStart) / 1500f).coerceIn(0f, 1f).also { if (it >= 1f) revealStart = -1L }
+        renderer.effects.batteryPercent = battery.percent
+        renderer.effects.charging = battery.charging
         renderer.musicSpectrum = music.current(now)
         renderer.draw(
             canvas, width, height, if (playing) elapsed else 12f, art,

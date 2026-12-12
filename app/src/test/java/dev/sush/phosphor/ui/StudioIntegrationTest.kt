@@ -24,6 +24,8 @@ import java.util.zip.*
 class StudioIntegrationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val settings = WallpaperSettings(seed = 441, touch = true, weather = true,
+        studioLayers = 7, seasonal = true, solarLighting = true, chargingGlow = true, gpuEffects = true,
+        adaptiveContrast = true, batteryReactive = true, depth = .75f, photoDepth = true,
         lighting = Lighting.DAYLIGHT, playback = Playback.SETTLE, shadeTop = .2f, shadeBottom = .4f)
     private val look = SavedLook("1", "Night rain", settings)
 
@@ -56,6 +58,11 @@ class StudioIntegrationTest {
         assertNotEquals(source.absolutePath, path)
         assertTrue(File(path).exists())
         assertThrows(IllegalArgumentException::class.java) { LookArchive.code(photo) }
+        val directory = File(context.filesDir, "wallpapers")
+        val before = directory.listFiles()!!.toSet()
+        val again = LookArchive.read(context, bytes.toByteArray().inputStream(), listOf(restored))
+        assertTrue(again.first.isEmpty())
+        assertEquals(before, directory.listFiles()!!.toSet())
     }
 
     @Test fun aLegacyArchiveRestoresOnlyTheAvailableLooks() {
@@ -66,6 +73,27 @@ class StudioIntegrationTest {
         assertEquals(settings, restored.single().settings)
         assertEquals(21, WallpaperCatalog.presets.count { it.kind != WallpaperKind.IMAGE })
         assertTrue(WallpaperCatalog.presets.none { it.id in WallpaperCatalog.retired })
+    }
+
+    @Test fun sharedArchiveIncludesFolderAndKeepsDifferentVariants() {
+        val item = look.copy(folder = "Sky")
+        val other = item.copy(settings = settings.copy(speed = 0.12f))
+        val bytes = ByteArrayOutputStream()
+        LookArchive.write(bytes, listOf(item, item, other), "")
+        val result = LookArchive.read(context, bytes.toByteArray().inputStream(), listOf(item))
+        assertEquals(other, result.first.single().copy(id = other.id))
+    }
+
+    @Test fun desktopBasaltQrImportsWhenFinderDetectionFails() {
+        val file = File.createTempFile("desktop", ".png", context.cacheDir)
+        requireNotNull(javaClass.getResourceAsStream("/studio-basalt.png")).use { input ->
+            file.outputStream().use { input.copyTo(it) }
+        }
+        val result = LookArchive.scan(context, Uri.fromFile(file))
+        assertEquals("texture-basalt", result.settings.presetId)
+        assertEquals(.35f, result.settings.speed)
+        assertEquals(.8f, result.settings.composition)
+        assertEquals(0xff54c9d5.toInt(), result.settings.customColors[1])
     }
 
     @Test fun qrRoundTrip() {

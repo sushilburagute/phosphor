@@ -1,0 +1,29 @@
+<resources>
+    <string name="subject_depth">Subject depth</string>
+    <string name="subject_depth_hint">Estimate foreground from edge colors on this device. Best with a plain background.</string>
+    <string name="material_palette">Material You</string>
+    <string name="apply_wallpaper">Set live wallpaper</string>
+    <string name="save_look">Save look</string>
+    <string name="leave_design">Leave this design?</string>
+    <string name="draft_stay">Stay</string>
+    <string name="draft_continue">Continue</string>
+    <string name="gpu">Experimental shader</string>
+    <string name="gpu_hint">Adds light detail on supported displays.</string>
+    <string name="auto_shade">Adaptive shading</string>
+    <string name="auto_shade_hint">Protect clock and dock contrast on bright scenes.</string>
+    <string name="solar">Sunlight</string>
+    <string name="solar_hint">Follow the sun in your weather city, or use local time.</string>
+    <string name="seasonal">Seasonal tones</string>
+    <string name="seasonal_hint">Shift the palette over the year.</string>
+    <string name="charging">Charging glow</string>
+    <string name="charging_hint">Add a glow while connected to power.</string>
+    <string name="battery_color">Battery tones</string>
+    <string name="battery_color_hint">Adjust the scene as the battery drains.</string>
+    <string name="layers">Studio layers</string>
+    <string name="light_source">Soft light</string>
+    <string name="light_hint">Cast the first accent across the scene.</string>
+    <string name="dust">Dust</string>
+    <string name="dust_hint">Float tiny points of reflected light above the artwork.</string>
+    <string name="weave">Linen</string>
+    <string name="weave_hint">Finish with a fine woven texture.</string>
+</resources>

@@ -18,6 +18,7 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
     }
     private var groups = emptyArray<Trails>()
     private var trackCount = 0
+    private var trackSeed = 0
 
     private data class Ring(
         val radius: Float,
@@ -34,7 +35,7 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
         val reveal = smooth(f.reveal)
         // A camera pointed at the celestial pole records nested, incomplete star trails.
         val drift = sin(f.t * 0.13f) * f.amount
-        val cx = 382f + drift * 32f + f.shiftX(0.22f)
+        val cx = 382f + 470f * f.depth + f.variation(605) * 146f + drift * 32f + f.shiftX(0.22f)
         val cy = horizon - minOf(h * 0.25f, 480f) + f.shiftY(0.22f)
         val flat = 0.90f + .042f * f.offsetY
         orbit.stars(canvas, f, 95, 0f, horizon, 0.14f)
@@ -70,7 +71,10 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
         canvas: Canvas, f: Frame, cx: Float, cy: Float, flat: Float, tilt: Float, brightness: Float, reveal: Float,
     ) {
         val count = if (f.detail < 0.4f) 140 else if (f.detail < 0.75f) 208 else tracks.size
-        if (count != trackCount) prepareTrails(count)
+        if (count != trackCount || trackSeed != f.seed) {
+            trackSeed = f.seed
+            prepareTrails(count)
+        }
         val light = brightness * (0.63f + f.amount * 0.37f) * (0.12f + reveal * 0.88f)
         val stroke = k.stroke
         k.blend(stroke, RenderKit.Mode.SCREEN)
@@ -120,9 +124,10 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
             val level = ((ring.opacity - 32f) / 42f).toInt().coerceIn(0, 3)
             val group = groups[4 * ink + level]
             val r = ring.radius
-            group.tail.addArc(-r, -r, r, r, ring.phase, ring.sweep)
+            val angle = ring.phase + if (trackSeed == 0) 0f else 360f * fraction(trackSeed xor i)
+            group.tail.addArc(-r, -r, r, r, angle, ring.sweep)
             val head = ring.sweep * 0.28f
-            group.head.addArc(-r, -r, r, r, ring.phase + ring.sweep - head, head)
+            group.head.addArc(-r, -r, r, r, angle + ring.sweep - head, head)
         }
         trackCount = count
     }

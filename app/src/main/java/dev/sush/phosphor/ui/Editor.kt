@@ -1,6 +1,12 @@
 package dev.sush.phosphor.ui
 
 import android.hardware.Sensor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import dev.sush.phosphor.model.SceneRegistry
 import android.hardware.SensorManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
@@ -64,6 +70,7 @@ import dev.sush.phosphor.model.WallpaperPreset
 import dev.sush.phosphor.model.WallpaperSettings
 import dev.sush.phosphor.ui.theme.Motion
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Editor(
     preset: WallpaperPreset,
@@ -78,10 +85,15 @@ fun Editor(
     onPaletteHelp: () -> Unit,
     onSwipe: ((Int) -> Unit)? = null,
     expandedOnEntry: Boolean = false,
+    copied: WallpaperSettings? = null,
+    onCopy: (WallpaperSettings) -> Unit = {},
 ) {
     var overlay by rememberSaveable { mutableStateOf(Overlay.NONE) }
     var replay by rememberSaveable { mutableIntStateOf(0) }
     var expanded by rememberSaveable { mutableStateOf(expandedOnEntry) }
+    var menu by remember { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf(false) }
+    var split by rememberSaveable { mutableStateOf(false) }
     val history = remember(preset.id) { EditHistory(settings) }
     var pendingSwipe by remember { mutableIntStateOf(0) }
     val change: (WallpaperSettings) -> Unit = {
@@ -90,10 +102,10 @@ fun Editor(
     }
     if (pendingSwipe != 0) AlertDialog(
         onDismissRequest = { pendingSwipe = 0 },
-        title = { Text("Leave this design?") },
-        text = { Text("Changes since you opened it will only be kept if you saved a look or applied them.") },
-        dismissButton = { TextButton(onClick = { pendingSwipe = 0 }) { Text("Stay") } },
-        confirmButton = { TextButton(onClick = { onSwipe?.invoke(pendingSwipe); pendingSwipe = 0 }) { Text("Continue") } },
+        title = { Text(stringResource(R.string.leave_design)) },
+        text = { Text(stringResource(R.string.draft_swipe)) },
+        dismissButton = { TextButton(onClick = { pendingSwipe = 0 }) { Text(stringResource(R.string.draft_stay)) } },
+        confirmButton = { TextButton(onClick = { onSwipe?.invoke(pendingSwipe); pendingSwipe = 0 }) { Text(stringResource(R.string.draft_continue)) } },
     )
     fun back() { if (expanded) expanded = false else onBack() }
     BackHandler(expanded) { expanded = false }
@@ -103,7 +115,18 @@ fun Editor(
             IconButton(onClick = ::back) { Glyph(R.drawable.ic_back, if (expanded) "Back to tuning" else "Back to wallpapers") }
             Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() })
-            TextButton(onClick = onSaveLook) { Text("Save look") }
+            TextButton(onClick = onSaveLook) { Text(stringResource(R.string.save_look)) }
+            Box {
+                IconButton({ menu = true }) { Glyph(R.drawable.ic_settings, stringResource(R.string.edit_more)) }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(if (split) R.string.end_compare else R.string.compare)) },
+                        enabled = split || history.original != settings, onClick = { menu = false; split = !split })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_copy)) },
+                        onClick = { menu = false; onCopy(settings) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_paste)) },
+                        enabled = copied != null, onClick = { menu = false; copied?.let { change(settings.pasteTuning(it)) } })
+                }
+            }
         }
         BoxWithConstraints(Modifier.weight(1f)) {
             val wide = maxWidth >= 840.dp || (maxWidth >= 540.dp && maxWidth > maxHeight * 1.4f)
@@ -114,7 +137,7 @@ fun Editor(
             }
             val stage: @Composable (Modifier) -> Unit = { modifier ->
                 Stage(preset, settings, overlay, replay, plateHeight, modifier,
-                    history = history, onUndo = { onChange(history.undo(settings)) },
+                    split = split, history = history, onUndo = { onChange(history.undo(settings)) },
                     onRedo = { onChange(history.redo(settings)) },
                     onSwipe = if (!expanded && !wide || onSwipe == null) null else { direction ->
                         if (settings == history.original) onSwipe(direction) else pendingSwipe = direction
@@ -125,6 +148,9 @@ fun Editor(
             val controls: @Composable (Modifier) -> Unit = { modifier ->
                 Controls(preset, settings, uncertainApply, change,
                     onConfirm, onPaletteHelp, modifier.groupEdits(history))
+            }
+            if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }) {
+                controls(Modifier.fillMaxWidth().fillMaxHeight(.78f))
             }
             if (wide) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
@@ -139,13 +165,14 @@ fun Editor(
             }
         }
         Surface(tonalElevation = 2.dp, shadowElevation = 6.dp) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (expanded) TextButton({ sheet = true }) { Text(stringResource(R.string.edit_tune)) }
                 Button(
-                    onClick = onApply, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    onClick = onApply, modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                     shape = MaterialTheme.shapes.large,
                 ) {
                     Glyph(R.drawable.ic_check, null, Modifier.size(20.dp))
-                    Text("Set live wallpaper", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 10.dp))
+                    Text(stringResource(R.string.apply_wallpaper), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 10.dp))
                 }
             }
         }
@@ -159,7 +186,7 @@ private enum class Overlay { NONE, HOME, LOCK }
 private fun Stage(
     preset: WallpaperPreset, settings: WallpaperSettings, overlay: Overlay, replay: Int,
     plateHeight: Dp, modifier: Modifier, onOverlay: (Overlay) -> Unit, onReplay: () -> Unit,
-    history: EditHistory, onUndo: () -> Unit, onRedo: () -> Unit, onSwipe: ((Int) -> Unit)?,
+    split: Boolean, history: EditHistory, onUndo: () -> Unit, onRedo: () -> Unit, onSwipe: ((Int) -> Unit)?,
     expanded: Boolean, onExpand: (() -> Unit)?,
 ) {
     val sizeAction = if (expanded) "Back to tuning" else "Expand preview"
@@ -187,15 +214,15 @@ private fun Stage(
                             })
                         }
                     }
-                    .pointerInput(Unit) {
-                        detectTapGestures(
+                    .pointerInput(split) {
+                        if (!split) detectTapGestures(
                             onTap = { expand?.invoke() },
                             onLongPress = { comparing = true },
                             onPress = { try { tryAwaitRelease() } finally { comparing = false } },
                         )
                     }
-                    .pointerInput(onSwipe != null) {
-                        if (swipe != null) {
+                    .pointerInput(onSwipe != null, split) {
+                        if (swipe != null && !split) {
                             var delta = 0f
                             detectHorizontalDragGestures(
                                 onDragStart = { delta = 0f },
@@ -206,7 +233,8 @@ private fun Stage(
                         }
                     },
             ) {
-                WallpaperPreview(preset, if (comparing) history.original else settings, Modifier.fillMaxSize(), animate = true, replayReveal = replay)
+                if (split) SplitPreview(GalleryWallpaper(preset, history.original, null), GalleryWallpaper(preset, settings, null))
+                else WallpaperPreview(preset, if (comparing) history.original else settings, Modifier.fillMaxSize(), animate = true, replayReveal = replay)
                 androidx.compose.animation.AnimatedVisibility(visible = homeScreen, enter = fadeIn(tween(if (settings.reducedMotion) 0 else Motion.CALM)), exit = fadeOut(tween(if (settings.reducedMotion) 0 else Motion.QUICK))) {
                     HomeScreenOverlay()
                 }
@@ -254,9 +282,11 @@ private fun Controls(
     val hasTiltSensor = remember(context) {
         context.getSystemService(SensorManager::class.java).getDefaultSensor(Sensor.TYPE_ACCELEROMETER, false) != null
     }
+    val defaults = remember(preset.id) { WallpaperSettings(presetId = preset.id) }
+    val scene = SceneRegistry.spec(preset.id)
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(30.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (uncertainApply) Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -275,22 +305,36 @@ private fun Controls(
             }
         }
 
-        if (preset.kind == WallpaperKind.IMAGE) {
-            PhotoFraming(settings, onChange)
+        TuningGroup(R.string.edit_scene, R.drawable.ic_moon, {
+            onChange(settings.copy(composition = defaults.composition, depth = defaults.depth, imageFocusX = .5f, imageFocusY = .5f))
+        }, initiallyOpen = true) {
+            if (preset.kind == WallpaperKind.IMAGE) PhotoFraming(settings, onChange)
+            scene.controls.forEach { control ->
+                SliderRow(control.label, control.read(settings)) { onChange(control.update(settings, it)) }
+            }
         }
 
-        Section("Wallpaper appearance", R.drawable.ic_moon) {
-            SliderRow(preset.controlLabel, settings.composition) { onChange(settings.copy(composition = it)) }
+        TuningGroup(R.string.edit_colors, R.drawable.ic_palette, {
+            onChange(settings.copy(palette = defaults.palette, customColors = defaults.customColors,
+                customColorCount = defaults.customColorCount, liveColors = defaults.liveColors, darken = defaults.darken))
+        }, initiallyOpen = true) {
             PaletteControl(preset, settings, onChange)
             SliderRow("Calm the artwork", settings.darken, "Darkens the wallpaper so icons and widgets stand out.", defaultValue = 0f) { onChange(settings.copy(darken = it)) }
         }
 
-        StudioControls(settings, onChange)
+        TuningGroup(R.string.edit_lighting, R.drawable.ic_sun, {
+            onChange(settings.copy(seed = 0, lighting = defaults.lighting, weather = false, shadeTop = 0f, shadeBottom = 0f))
+        }) { StudioControls(settings, onChange) }
 
-        Section("Motion", R.drawable.ic_motion) {
-            if (preset.id == "ascii-echo") MusicResponseControl(settings.musicReactive) { onChange(settings.copy(musicReactive = it)) }
+        TuningGroup(R.string.edit_motion, R.drawable.ic_motion, {
+            onChange(settings.copy(speed = defaults.speed, intensity = defaults.intensity, parallax = defaults.parallax,
+                tiltParallax = false, reducedMotion = false, fps = defaults.fps, musicReactive = false, touch = false,
+                playback = defaults.playback))
+        }, initiallyOpen = true) {
+            if (scene.supportsMusic) MusicResponseControl(settings.musicReactive) { onChange(settings.copy(musicReactive = it)) }
             SliderRow("Speed", settings.speed, enabled = !settings.reducedMotion) { onChange(settings.copy(speed = it)) }
             SliderRow("Intensity", settings.intensity, "How far the artwork moves and how much detail it shows.", defaultValue = .6f) { onChange(settings.copy(intensity = it)) }
+            PlaybackControls(settings, onChange)
             ToggleRow("Home-screen parallax", "Nearby layers drift farther and ease into place as you swipe between pages.", settings.parallax, { onChange(settings.copy(parallax = it)) }, !settings.reducedMotion)
             ToggleRow(
                 "Tilt parallax",
@@ -307,11 +351,18 @@ private fun Controls(
             }
         }
 
-        Section("Battery and wake", R.drawable.ic_battery) {
+        TuningGroup(R.string.edit_battery, R.drawable.ic_battery, {
+            onChange(settings.copy(wakeReveal = true, unlockAnimation = true, lowBatteryMode = true))
+        }) {
             ToggleRow("Light up on wake", "Gradually reveal the scene when you turn on the screen.", settings.wakeReveal, { onChange(settings.copy(wakeReveal = it)) }, !settings.reducedMotion)
             ToggleRow("Lock and unlock animation", "Gently settle on lock and reveal on unlock. Availability depends on your phone.", settings.unlockAnimation, { onChange(settings.copy(unlockAnimation = it)) }, !settings.reducedMotion)
             ToggleRow("Save battery when low", "Below 20% and unplugged, motion slows to 15 fps. At 5%, it holds still. Battery Saver is always respected.", settings.lowBatteryMode, { onChange(settings.copy(lowBatteryMode = it)) })
         }
+
+        TuningGroup(R.string.edit_advanced, R.drawable.ic_settings, {
+            onChange(settings.copy(gpuEffects = false, adaptiveContrast = false, seasonal = false, chargingGlow = false,
+                batteryReactive = false, solarLighting = false, studioLayers = 0, photoDepth = false))
+        }) { StudioExtras(settings, onChange) }
 
         ExportControl(settings)
         AppAttribution(Modifier.align(Alignment.CenterHorizontally))
