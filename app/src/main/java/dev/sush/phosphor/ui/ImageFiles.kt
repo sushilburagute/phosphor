@@ -2,6 +2,7 @@ package dev.sush.phosphor.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -67,9 +68,11 @@ internal fun deletePrivateImport(context: Context, path: String) {
 }
 
 /** Export a still with the current wallpaper settings. */
-internal fun exportFrame(context: Context, uri: Uri, settings: WallpaperSettings) {
-    val bitmap = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
+internal fun exportFrame(context: Context, uri: Uri, settings: WallpaperSettings, width: Int = 1080, height: Int = 2400) {
+    require(validExportSize(width, height))
+    val bitmap = createBitmap(width, height)
     val renderer = WallpaperRenderer()
+    if (settings.weather) renderer.effects.weatherCode = dev.sush.phosphor.platform.Weather.cached(context)
     try {
         renderer.draw(Canvas(bitmap), bitmap.width, bitmap.height, 12f, WallpaperCatalog.find(settings.presetId), settings)
         context.contentResolver.openOutputStream(uri, "w")?.use { if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) throw IOException("Cannot encode frame") } ?: throw IOException("Cannot write destination")

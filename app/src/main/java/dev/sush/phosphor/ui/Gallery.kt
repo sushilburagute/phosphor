@@ -1,6 +1,15 @@
 package dev.sush.phosphor.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
+import dev.sush.phosphor.model.SceneRegistry
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +89,42 @@ internal fun galleryWallpapers(
         .map { preset -> GalleryWallpaper(preset, active.forPreset(preset, imagePath), null) }
 }
 
+internal fun filteredWallpapers(
+    wallpapers: List<GalleryWallpaper>, category: String, recent: List<String>,
+): List<GalleryWallpaper> = when (category) {
+    "Recent" -> recent.mapNotNull { id -> wallpapers.find { it.preset.id == id } }
+    "AMOLED" -> wallpapers.filter {
+        val color = it.settings.resolvedColors(it.preset).first()
+        android.graphics.Color.red(color) <= 8 && android.graphics.Color.green(color) <= 15 &&
+            android.graphics.Color.blue(color) <= 24 && it.preset.kind != WallpaperKind.IMAGE
+    }
+    "Minimal" -> wallpapers.filter { it.preset.kind in listOf(WallpaperKind.GLASS, WallpaperKind.GRADIENT, WallpaperKind.ABSTRACT) }
+    "Colorful" -> wallpapers.filter { it.preset.kind in listOf(WallpaperKind.GLASS, WallpaperKind.GRADIENT, WallpaperKind.AURORA, WallpaperKind.TEXTURE) }
+    "Subtle motion" -> wallpapers.map { it.copy(settings = it.settings.copy(speed = .2f, intensity = .3f)) }
+    "Interactive" -> wallpapers.map { it.copy(settings = it.settings.copy(touch = true, reducedMotion = false)) }
+    else -> when {
+        category.startsWith("Folder/") -> wallpapers.filter { it.look?.folder == category.removePrefix("Folder/") }
+        category.startsWith("Collection/") -> wallpapers.filter { category.removePrefix("Collection/") in SceneRegistry.spec(it.preset.id).collections }
+        category.startsWith("Color/") -> wallpapers.filter { category.removePrefix("Color/") in it.hues() }
+        else -> wallpapers.filter { category == "All" || it.preset.kind.label() == category }
+    }
+}
+
+private fun GalleryWallpaper.hues(): Set<String> = settings.resolvedColors(preset).drop(1).mapTo(mutableSetOf()) { color ->
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color, hsv)
+    when {
+        hsv[1] < .16f -> "Neutral"
+        hsv[0] < 18 || hsv[0] >= 342 -> "Red"
+        hsv[0] < 65 -> "Gold"
+        hsv[0] < 160 -> "Green"
+        hsv[0] < 195 -> "Aqua"
+        hsv[0] < 255 -> "Blue"
+        hsv[0] < 300 -> "Violet"
+        else -> "Pink"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Gallery(
@@ -94,12 +139,45 @@ internal fun Gallery(
     onImport: () -> Unit,
     onExplore: () -> Unit,
     onRotation: () -> Unit,
+    recent: List<String> = emptyList(),
+    onLibraryChange: () -> Unit = {},
+    draft: WallpaperSettings? = null,
+    onDiscardDraft: () -> Unit = {},
+    onRestore: (List<SavedLook>, String) -> Unit = { _, _ -> },
 ) {
     val fontScale = LocalDensity.current.fontScale
     val kinds = WallpaperKind.entries.filter { kind -> wallpapers.any { it.preset.kind == kind } }
-    val selectedKind = kinds.firstOrNull { kinds.size > 1 && it.label() == category }
-    val displayed = if (selectedKind == null) wallpapers else wallpapers.filter { it.preset.kind == selectedKind }
+    val displayed = remember(wallpapers, category, recent) { filteredWallpapers(wallpapers, category, recent) }
+    var viewing by rememberSaveable(category) { mutableStateOf(false) }
+    val folders = wallpapers.mapNotNull { it.look?.folder }.distinct().sorted().filter { it.isNotBlank() }
+    val extra = if (category == "All" || kinds.any { it.label() == category }) emptyList() else listOf(category)
+    val chips = (listOf("All") + extra + folders.map { "Folder/$it" } + kinds.map { it.label() }).distinct()
+    val grid = rememberLazyGridState()
+    val focused by remember(grid) {
+        derivedStateOf {
+            val info = grid.layoutInfo
+            if (grid.isScrollInProgress) null else info.visibleItemsInfo.filter { it.key is String }
+                .minByOrNull { kotlin.math.abs(it.offset.y + it.size.height / 2 - info.viewportEndOffset / 2) }?.key
+        }
+    }
+    // Animate one settled tile briefly. Scrolling and long idle sessions use cached thumbnails.
+    var previewKey by remember { mutableStateOf<Any?>(null) }
+    LaunchedEffect(focused, category) {
+        previewKey = null
+        val key = focused ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(350)
+        previewKey = key
+        kotlinx.coroutines.delay(6000)
+        previewKey = null
+    }
+    var menu by remember { mutableStateOf(false) }
 
+    if (viewing && displayed.isNotEmpty()) {
+        ImmersiveViewer(displayed, { viewing = false }) {
+            viewing = false
+            onSelect(it)
+        }
+    }
     Column(Modifier.widthIn(max = 1200.dp).fillMaxSize()) {
         TopAppBar(
             title = {
@@ -110,9 +188,30 @@ internal fun Gallery(
                 )
             },
             actions = {
+                if (displayed.isNotEmpty()) IconButton(onClick = { viewing = true }) {
+                    Glyph(R.drawable.ic_fullscreen, stringResource(R.string.browse_fullscreen))
+                }
                 if (saved) {
+                    LibraryTools(looks.filter { it.settings.presetId !in WallpaperCatalog.retired }, onRestore, onLibraryChange)
                     TextButton(onClick = onRotation) { Text("Rotation") }
                 } else {
+                    Box {
+                        IconButton(onClick = { menu = true }) { Glyph(R.drawable.ic_discover, "Browse options") }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text("Surprise me") }, onClick = {
+                                menu = false
+                                onSelect((displayed.ifEmpty { wallpapers }).random())
+                            })
+                            val colors = wallpapers.flatMap { it.hues() }.distinct().sorted()
+                            val collections = wallpapers.flatMap { SceneRegistry.spec(it.preset.id).collections }.distinct().sorted()
+                            val styles = listOf("AMOLED", "Minimal", "Colorful", "Subtle motion", "Interactive")
+                            val filters = (if (recent.isEmpty()) emptyList() else listOf("Recent")) + styles +
+                                collections.map { "Collection/$it" } + colors.map { "Color/$it" }
+                            filters.forEach { label ->
+                                DropdownMenuItem(text = { Text(label.replace("/", " · ")) }, onClick = { menu = false; onCategory(label) })
+                            }
+                        }
+                    }
                     if (fontScale > 1.5f) {
                         IconButton(onClick = onImport) { Glyph(R.drawable.ic_import, "Import photo") }
                     } else {
@@ -124,19 +223,49 @@ internal fun Gallery(
             },
         )
         LazyVerticalGrid(
+            state = grid,
             modifier = Modifier.fillMaxSize(),
             columns = GridCells.Adaptive(136.dp * fontScale.coerceIn(1f, 1.5f)),
             contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (kinds.size > 1) item(span = { GridItemSpan(maxLineSpan) }) {
+            if (!saved && (liveSettings != null || draft != null)) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    liveSettings?.let { settings ->
+                        val preset = WallpaperCatalog.find(settings.presetId)
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onSelect(GalleryWallpaper(preset, settings, null)) }
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            WallpaperPreview(preset, settings, Modifier.size(36.dp, 60.dp).clip(MaterialTheme.shapes.small))
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.current_wallpaper), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                Text(preset.name, style = MaterialTheme.typography.titleMedium)
+                            }
+                            Glyph(R.drawable.ic_settings, stringResource(R.string.edit_current))
+                        }
+                    }
+                    draft?.let { settings ->
+                        val preset = WallpaperCatalog.find(settings.presetId)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton({ onSelect(GalleryWallpaper(preset, settings, null)) }, Modifier.weight(1f)) {
+                                Text(stringResource(R.string.resume_draft, preset.name))
+                            }
+                            TextButton(onDiscardDraft) { Text(stringResource(R.string.discard)) }
+                        }
+                    }
+                }
+            }
+            if (kinds.size > 1 || folders.isNotEmpty() || category != "All") item(span = { GridItemSpan(maxLineSpan) }) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf("All") + kinds.map { it.label() }, key = { it }) { label ->
+                    items(chips, key = { it }) { label ->
                         FilterChip(
-                            selected = label == (selectedKind?.label() ?: "All"),
+                            selected = label == category,
                             onClick = { onCategory(label) },
-                            label = { Text(label) },
+                            label = { Text(label.substringAfter('/')) },
                         )
                     }
                 }
@@ -147,13 +276,14 @@ internal fun Gallery(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Nothing saved yet", style = MaterialTheme.typography.headlineSmall)
-                    TextButton(onClick = onExplore, modifier = Modifier.heightIn(min = 48.dp)) { Text("Browse wallpapers") }
+                    Text(if (saved) "Nothing saved yet" else "No matching wallpapers", style = MaterialTheme.typography.headlineSmall)
+                    TextButton(onClick = if (category != "All") ({ onCategory("All") }) else onExplore, modifier = Modifier.heightIn(min = 48.dp)) { Text("Browse wallpapers") }
                 }
             }
             items(displayed, key = { it.look?.id ?: it.preset.id }) { entry ->
                 WallpaperTile(
                     entry,
+                    animate = !viewing && previewKey == (entry.look?.id ?: entry.preset.id) && !entry.settings.reducedMotion && android.animation.ValueAnimator.areAnimatorsEnabled(),
                     active = liveSettings == entry.settings,
                     saved = entry.look != null || looks.any { it.settings == entry.settings },
                     onOpen = { onSelect(entry) },
@@ -170,6 +300,7 @@ internal fun Gallery(
 @Composable
 private fun WallpaperTile(
     entry: GalleryWallpaper,
+    animate: Boolean,
     active: Boolean,
     saved: Boolean,
     onOpen: () -> Unit,
@@ -180,7 +311,10 @@ private fun WallpaperTile(
             .clickable(role = Role.Button, onClickLabel = "Open ${entry.title}", onClick = onOpen),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(PLATE_RATIO).clip(MaterialTheme.shapes.medium)) {
-            WallpaperPreview(entry.preset, entry.settings, Modifier.fillMaxSize())
+            if (animate) WallpaperPreview(entry.preset,
+                entry.settings.copy(fps = 15, tiltParallax = false, musicReactive = false),
+                Modifier.fillMaxSize().testTag("thumbnail-" + entry.preset.id), animate = true)
+            else WallpaperPreview(entry.preset, entry.settings, Modifier.fillMaxSize())
         }
         Row(
             Modifier.fillMaxWidth().padding(start = 4.dp),

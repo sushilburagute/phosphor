@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
 import kotlin.math.PI
@@ -92,11 +93,10 @@ internal class GradientSilk {
         }
         paint.alpha = 255
         // Shadowed fibres first, shifted a few units across so they interleave with the lit ones.
-        val saved = canvas.save()
-        canvas.translate(-sa * 2.5f, ca * 2.5f)
-        k.blend(paint, if (f.night) RenderKit.Mode.NORMAL else RenderKit.Mode.INK)
-        canvas.drawBitmapMesh(bitmap, MESH_A, MESH_C, verts, 0, shade, 0, paint)
-        canvas.restoreToCount(saved)
+        canvas.withTranslation(-sa * 2.5f, ca * 2.5f) {
+            k.blend(paint, if (f.night) RenderKit.Mode.NORMAL else RenderKit.Mode.INK)
+            drawBitmapMesh(bitmap, MESH_A, MESH_C, verts, 0, shade, 0, paint)
+        }
         k.blend(paint, if (f.night) RenderKit.Mode.SCREEN else RenderKit.Mode.NORMAL)
         canvas.drawBitmapMesh(bitmap, MESH_A, MESH_C, verts, 0, light, 0, paint)
         k.normal(paint)

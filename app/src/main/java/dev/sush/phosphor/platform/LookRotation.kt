@@ -18,6 +18,9 @@ internal data class LookRotation(
     val firstDay: Long = 0,
     val dayMinute: Int = 480,
     val eveningMinute: Int = 1200,
+    val intervalHours: Int = 0,
+    val weekdays: Int = 127,
+    val shuffleSeed: Int = 0,
 ) {
     fun resolve(looks: List<SavedLook>, now: ZonedDateTime): RotationSlot? {
         if (mode == RotationMode.OFF) return null
@@ -27,9 +30,28 @@ internal data class LookRotation(
         if (mode == RotationMode.DAILY) {
             val selected = lookIds.mapNotNull(byId::get)
             if (selected.isEmpty()) return null
-            val index = Math.floorMod(today.toEpochDay() - firstDay, selected.size.toLong()).toInt()
-            return RotationSlot(selected[index], today.atStartOfDay(zone).toInstant().toEpochMilli(),
-                today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+            val mask = weekdays.takeIf { it in 1..127 } ?: 127
+            fun enabled(date: LocalDate) = mask and (1 shl (date.dayOfWeek.value - 1)) != 0
+            var date = today
+            while (!enabled(date)) date = date.minusDays(1)
+            var next = date.plusDays(1)
+            while (!enabled(next)) next = next.plusDays(1)
+            val hours = intervalHours.takeIf { it in 1..24 && 24 % it == 0 } ?: 24
+            val slots = 24 / hours
+            val slot = if (date == today) now.hour / hours else slots - 1
+            val days = date.toEpochDay() - firstDay
+            val weeks = Math.floorDiv(days, 7L)
+            val start = date.minusDays(Math.floorMod(days, 7L))
+            val ordinal = weeks * Integer.bitCount(mask) + (0 until Math.floorMod(days, 7L).toInt())
+                .count { enabled(start.plusDays(it.toLong())) }
+            val sequence = ordinal * slots + slot
+            val order = if (shuffleSeed == 0) selected else selected.shuffled(
+                kotlin.random.Random(shuffleSeed.toLong() xor Math.floorDiv(sequence, selected.size.toLong())))
+            val index = Math.floorMod(sequence, selected.size.toLong()).toInt()
+            val from = date.atTime(slot * hours, 0).atZone(zone)
+            val until = if (slot + 1 == slots) next.atStartOfDay(zone)
+                else date.atTime((slot + 1) * hours, 0).atZone(zone)
+            return RotationSlot(order[index], from.toInstant().toEpochMilli(), until.toInstant().toEpochMilli())
         }
 
         // Resolve wall-clock boundaries in the local zone, including skipped/repeated DST hours.
@@ -55,6 +77,9 @@ internal data class LookRotation(
         put("mode", mode.name)
         put("ids", JSONArray(lookIds))
         put("firstDay", firstDay)
+        put("intervalHours", intervalHours)
+        put("weekdays", weekdays)
+        put("shuffleSeed", shuffleSeed)
         put("day", dayMinute)
         put("evening", eveningMinute)
     }.toString()
@@ -71,7 +96,10 @@ internal data class LookRotation(
             val validTimes = day in 0..1438 && evening in (day + 1)..1439
             if (mode == RotationMode.DAY_EVENING && (!validTimes || ids.size != 2)) return LookRotation()
             return LookRotation(mode, ids, json.optLong("firstDay"),
-                if (validTimes) day else 480, if (validTimes) evening else 1200)
+                if (validTimes) day else 480, if (validTimes) evening else 1200,
+                json.optInt("intervalHours", 0).takeIf { it in 1..24 && 24 % it == 0 } ?: 0,
+                json.optInt("weekdays", 127).takeIf { it in 1..127 } ?: 127,
+                json.optInt("shuffleSeed", 0))
         }
     }
 }

@@ -92,7 +92,7 @@ class SettingsStoreTest {
     @Test
     fun retiredPresetsUseTheDefaultArtworkAndKeepTuningOnUpgrade() {
         val preferences = context.getSharedPreferences("phosphor", Context.MODE_PRIVATE)
-        for (retired in listOf("glass-orbit", "texture-dune", "ascii-terminal")) {
+        for (retired in listOf("glass-orbit", "texture-dune", "ascii-terminal") + WallpaperCatalog.retired) {
             preferences.edit()
                 .putString("active", """{"presetId":"$retired","appearance":"DAY","speed":0.25}""")
                 .putString("preview", """{"presetId":"$retired","appearance":"AUTO","intensity":0.75}""")
@@ -121,7 +121,7 @@ class SettingsStoreTest {
     @Test
     fun applyingFromPickerAtAnUnseenBoundaryKeepsTheChosenDraftUntilTheNextChange() {
         val library = SavedLooks(context.getSharedPreferences("phosphor_ui", Context.MODE_PRIVATE))
-        val scheduled = SavedLook("glass", "Prism", WallpaperSettings(presetId = "glass-spectrum"))
+        val scheduled = SavedLook("glass", "Prism", WallpaperSettings(presetId = "glass-prism"))
         library.save(scheduled, store.load())
         store.saveRotation(LookRotation(RotationMode.DAILY, listOf(scheduled.id)))
         val manual = WallpaperSettings(presetId = "ascii-echo", palette = ScenePalette.EMBER)

@@ -1,5 +1,6 @@
 package dev.sush.phosphor.ui
 
+import dev.sush.phosphor.LaunchDestination
 import android.app.Activity
 import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
@@ -48,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -80,7 +83,7 @@ private enum class Page(val label: String, val icon: Int) {
 }
 
 @Composable
-fun PhosphorApp() {
+fun PhosphorApp(destination: LaunchDestination = LaunchDestination.EXPLORE) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("phosphor_ui", Context.MODE_PRIVATE) }
     val store = remember { SettingsStore(context) }
@@ -111,6 +114,21 @@ fun PhosphorApp() {
     var lookName by rememberSaveable { mutableStateOf("") }
     var removeId by rememberSaveable { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf(store.loadPreview()) }
+    var lastDraft by remember {
+        mutableStateOf(prefs.getString("last_draft", null)?.let { raw ->
+            runCatching { SettingsStore.decode(org.json.JSONObject(raw)) }.getOrNull()
+                ?.takeIf { restored -> WallpaperCatalog.presets.any { it.id == restored.presetId } }
+        })
+    }
+    fun rememberDraft(value: WallpaperSettings?) {
+        lastDraft = value
+        prefs.edit {
+            putString("last_draft", value?.let { SettingsStore.encode(it).toString() })
+            putString("draft_photo", value?.imagePath)
+        }
+    }
+    var discardDraft by rememberSaveable { mutableStateOf(false) }
+    var copied by remember { mutableStateOf<WallpaperSettings?>(null) }
     var active by remember { mutableStateOf(store.load()) }
     var live by remember { mutableStateOf(isPhosphorLive(context)) }
     var importedPath by remember { mutableStateOf(prefs.getString("image_path", null)) }
@@ -121,7 +139,18 @@ fun PhosphorApp() {
     val snackbar = remember { SnackbarHostState() }
 
     fun message(text: String) { scope.launch { snackbar.showSnackbar(text) } }
-    fun edit(entry: GalleryWallpaper) {
+    var swiping by rememberSaveable { mutableStateOf(false) }
+    var swipeDirection by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var recent by remember { mutableStateOf(prefs.getString("recent", "").orEmpty().split(",").filter { it.isNotEmpty() }) }
+    var browsingRecent by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var browsingId by rememberSaveable { mutableStateOf<String?>(null) }
+    fun edit(entry: GalleryWallpaper, direction: Int = 0) {
+        swipeDirection = direction
+        swiping = direction != 0
+        if (!swiping) browsingRecent = recent
+        browsingId = entry.look?.id
+        recent = (listOf(entry.preset.id) + recent).distinct().take(8)
+        prefs.edit { putString("recent", recent.joinToString(",")) }
         draft = entry.settings
         store.savePreview(draft)
         selectedId = entry.preset.id
@@ -130,7 +159,8 @@ fun PhosphorApp() {
     }
 
     fun saveLook(id: String?, name: String, settings: WallpaperSettings): String {
-        val look = SavedLook(id ?: UUID.randomUUID().toString(), name.trim(), settings)
+        val look = looks.firstOrNull { it.id == id }?.copy(name = name.trim(), settings = settings)
+            ?: SavedLook(id ?: UUID.randomUUID().toString(), name.trim(), settings)
         looks = library.save(look, active)
         return look.id
     }
@@ -171,6 +201,7 @@ fun PhosphorApp() {
             uncertainApply = active != store.loadPreview()
             if (!uncertainApply && Build.VERSION.SDK_INT >= 36) message("Wallpaper settings saved")
         }
+        if (active == lastDraft) rememberDraft(null)
         live = isPhosphorLive(context)
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -179,7 +210,7 @@ fun PhosphorApp() {
             try {
                 val path = withContext(Dispatchers.IO) { importImage(context, uri) }
                 importedPath = path
-                prefs.edit().putString("image_path", path).apply()
+                prefs.edit { putString("image_path", path) }
                 val preset = WallpaperCatalog.find("image-custom")
                 edit(GalleryWallpaper(preset, active.forPreset(preset, path), null))
                 val keep = keptImages()
@@ -189,21 +220,26 @@ fun PhosphorApp() {
             finally { busy = false }
         }
     }
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
-        if (uri != null) {
-            val snapshot = draft
-            scope.launch {
-                busy = true
-                try {
-                    withContext(Dispatchers.IO) { exportFrame(context, uri, snapshot) }
-                    message("Still image saved")
-                } catch (_: Exception) { message("The image couldn’t be saved there. Try another folder.") }
-                finally { busy = false }
+    var handledShortcut by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(destination) {
+        if (!handledShortcut) {
+            handledShortcut = true
+            when (destination) {
+                LaunchDestination.EXPLORE -> Unit
+                LaunchDestination.CURRENT -> edit(GalleryWallpaper(WallpaperCatalog.find(active.presetId), active, null))
+                LaunchDestination.SAVED -> page = Page.Saved
+                LaunchDestination.IMPORT -> importLauncher.launch(arrayOf("image/*"))
             }
         }
     }
     BackHandler(editorId != null) { selectedId = null; uncertainApply = false }
 
+    val savedPage = page == Page.Saved
+    val browseCategory = if (savedPage) savedCategory else exploreCategory
+    val sequence = remember(savedPage, browseCategory, browsingRecent, looks, active, importedPath) {
+        filteredWallpapers(galleryWallpapers(savedPage, looks, active, importedPath), browseCategory, browsingRecent)
+    }
+    val position = sequence.indexOfFirst { it.preset.id == editorId && it.look?.id == browsingId }
     val savedScreens = rememberSaveableStateHolder()
     val motionEnabled = !draft.reducedMotion && !active.reducedMotion
     PhosphorTheme(night = dark, dynamic = dynamic) {
@@ -240,6 +276,11 @@ fun PhosphorApp() {
                                 val duration = if (motionEnabled) Motion.CALM else 0
                                 val quick = if (motionEnabled) Motion.QUICK else 0
                                 when {
+                                    swipeDirection != 0 && WallpaperCatalog.presets.any { it.id == targetState } -> {
+                                        val direction = swipeDirection
+                                        (fadeIn(tween(duration)) + slideInHorizontally(tween(duration, easing = Motion.Arrive)) { direction * it / 5 }) togetherWith
+                                            (fadeOut(tween(quick)) + slideOutHorizontally(tween(duration)) { -direction * it / 5 })
+                                    }
                                     WallpaperCatalog.presets.any { it.id == targetState } ->
                                         (fadeIn(tween(duration)) + slideInHorizontally(tween(duration, easing = Motion.Arrive)) { it / 12 }) togetherWith fadeOut(tween(quick))
                                     WallpaperCatalog.presets.any { it.id == initialState } ->
@@ -252,15 +293,24 @@ fun PhosphorApp() {
                             savedScreens.SaveableStateProvider(target) {
                                 val shown = WallpaperCatalog.presets.firstOrNull { it.id == target }
                                 when {
-                                    shown != null -> Editor(
-                                        shown, draft, uncertainApply,
+                                    shown != null -> androidx.compose.runtime.key(browsingId) { Editor(
+                                        shown, if (shown.id == draft.presetId) draft else active.forPreset(shown, importedPath), uncertainApply,
                                         title = looks.firstOrNull { it.id == editedLookId }?.name ?: shown.name,
                                         onBack = { selectedId = null; uncertainApply = false },
                                         onSaveLook = {
                                             lookName = looks.firstOrNull { it.id == editedLookId }?.name ?: shown.name
                                             savingLook = true
                                         },
-                                        onChange = { draft = it; store.savePreview(it) },
+                                        onChange = {
+                                            draft = it
+                                            store.savePreview(it)
+                                            rememberDraft(it.takeUnless { value -> value == active || looks.any { look -> look.settings == value } })
+                                        },
+                                        copied = copied,
+                                        onCopy = {
+                                            copied = it.copy(imagePath = null)
+                                            message(context.getString(R.string.copied_tuning))
+                                        },
                                         onApply = {
                                             store.savePreview(draft)
                                             directPicker = true
@@ -271,15 +321,18 @@ fun PhosphorApp() {
                                                 catch (_: ActivityNotFoundException) { message("This phone has no live wallpaper picker.") }
                                             }
                                         },
-                                        onConfirm = { store.save(draft); active = store.load(); uncertainApply = false; message("Wallpaper settings saved") },
-                                        onExport = { exportLauncher.launch("phosphor-${shown.id}.png") },
+                                        onConfirm = { if (lastDraft == draft) rememberDraft(null); store.save(draft); active = store.load(); uncertainApply = false; message("Wallpaper settings saved") },
+                                        expandedOnEntry = swiping,
+                                        onSwipe = if (position < 0 || sequence.size < 2) null else { direction ->
+                                            edit(sequence[Math.floorMod(position + direction, sequence.size)], direction)
+                                        },
                                         onPaletteHelp = { showPaletteHelp = true },
-                                    )
+                                    ) }
                                     target == Page.Settings.name -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                                         SettingsScreen(
                                             theme, dynamic,
-                                            onTheme = { theme = it; prefs.edit().putString("theme", it).apply() },
-                                            onDynamic = { dynamic = it; prefs.edit().putBoolean("dynamic", it).apply() },
+                                            onTheme = { theme = it; prefs.edit { putString("theme", it) } },
+                                            onDynamic = { dynamic = it; prefs.edit { putBoolean("dynamic", it) } },
                                             onPaletteHelp = { showPaletteHelp = true },
                                         )
                                     }
@@ -292,9 +345,23 @@ fun PhosphorApp() {
                                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                                             Gallery(
                                                 saved, category, available, looks,
-                                                liveSettings = active.takeIf { live },
-                                                onCategory = { if (saved) savedCategory = it else exploreCategory = it }, onSelect = ::edit, onFavorite = ::favorite,
+                                                liveSettings = active.takeIf { live }, recent = recent,
+                                                onCategory = { if (saved) savedCategory = it else exploreCategory = it }, onSelect = { edit(it) }, onFavorite = ::favorite,
                                                 onImport = { importLauncher.launch(arrayOf("image/*")) },
+                                                draft = lastDraft,
+                                                onDiscardDraft = { discardDraft = true },
+                                                onLibraryChange = {
+                                                    looks = library.load(active)
+                                                    importedPath = prefs.getString("image_path", null)
+                                                    savedCategory = "All"
+                                                },
+                                                onRestore = { items, palettes ->
+                                                    looks = items + library.load(store.load())
+                                                    library.replace(looks)
+                                                    val merged = decodePaletteLibrary(prefs.getString("palette_library", "").orEmpty() + ";" + palettes)
+                                                    prefs.edit { putString("palette_library", merged.joinToString(";") { it.joinToString(",") }) }
+                                                    savedCategory = "All"
+                                                },
                                                 onRotation = { showRotation = true },
                                                 onExplore = { page = Page.Explore; exploreCategory = "All" },
                                             )
@@ -307,6 +374,18 @@ fun PhosphorApp() {
                 }
             }
         }
+        if (discardDraft) AlertDialog(
+            onDismissRequest = { discardDraft = false },
+            title = { Text(stringResource(R.string.discard_question)) },
+            confirmButton = {
+                TextButton({
+                    if (draft == lastDraft) { draft = active; store.savePreview(active) }
+                    rememberDraft(null)
+                    discardDraft = false
+                }) { Text(stringResource(R.string.discard)) }
+            },
+            dismissButton = { TextButton({ discardDraft = false }) { Text("Keep") } },
+        )
         if (showRotation) RotationDialog(
             initial = remember { store.rotation() },
             looks = looks.filter { look -> WallpaperCatalog.presets.any { it.id == look.settings.presetId } },
@@ -321,6 +400,7 @@ fun PhosphorApp() {
         if (savingLook) {
             fun finishSave(id: String?) {
                 editedLookId = saveLook(id, lookName, draft)
+                if (draft == lastDraft) rememberDraft(null)
                 savingLook = false
                 message("Look saved")
             }
@@ -347,6 +427,7 @@ fun PhosphorApp() {
         looks.firstOrNull { it.id == removeId }?.let { look ->
             AlertDialog(
                 onDismissRequest = { removeId = null },
+                text = { Text(stringResource(R.string.recover_look)) },
                 title = { Text("Remove “${look.name}” from Saved?") },
                 confirmButton = {
                     TextButton(onClick = {

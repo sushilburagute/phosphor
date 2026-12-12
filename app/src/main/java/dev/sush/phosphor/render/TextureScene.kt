@@ -1,17 +1,19 @@
 package dev.sush.phosphor.render
 
 import android.graphics.Canvas
+import dev.sush.phosphor.model.Scene
 
 internal class TextureScene(k: RenderKit, halftone: Halftone) {
     private val silk = TextureSilk(k, halftone)
     private val basalt = TextureBasalt()
     private val pixels = TexturePixelWeave()
 
-    fun draw(canvas: Canvas, f: Frame, id: String) {
+    fun draw(canvas: Canvas, f: Frame, id: Scene) {
         when (id) {
-            "texture-satin" -> silk.draw(canvas, f)
-            "texture-pixel-weave" -> pixels.draw(canvas, f)
-            else -> basalt.draw(canvas, f)
+            Scene.SATIN -> silk.draw(canvas, f)
+            Scene.PIXELS -> pixels.draw(canvas, f)
+            Scene.BASALT -> basalt.draw(canvas, f)
+            else -> error("Unexpected texture: $id")
         }
     }
 

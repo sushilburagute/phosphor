@@ -21,7 +21,7 @@ Windows PowerShell:
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease
 ```
 
-Release builds are unsigned unless you supply [release signing](docs/RELEASING.md#configure-signing). The [testing guide](docs/TESTING.md) explains reports, focused runs, and what JVM tests cannot establish. For documentation-only changes, check commands against their source configuration and verify relative links; state if app tests were not run.
+Release builds are unsigned unless you supply [release signing](docs/RELEASING.md#production-setup). The [testing guide](docs/TESTING.md) explains reports, focused runs, and what JVM tests cannot establish. For documentation-only changes, check commands against their source configuration, verify relative links and state if app tests were skipped.
 
 ## Preserve these behaviors
 
@@ -34,11 +34,11 @@ Release builds are unsigned unless you supply [release signing](docs/RELEASING.m
 
 ## Add a wallpaper preset
 
-1. Add a stable ID, name, description, and both night/day palettes to [`WallpaperCatalog`](app/src/main/java/dev/sush/phosphor/model/WallpaperModels.kt). Palette order is ground, accent, accent. Use a deep night ground and a pale day ground.
-2. Implement or extend the appropriate scene under [`render/`](app/src/main/java/dev/sush/phosphor/render). Route new families through `WallpaperRenderer` if needed. The gallery, editor, system wallpaper, and exports share this renderer.
-3. Give the scene a recognizable silhouette and an ambient movement that suits its subject. Offset near and distant layers at different rates on launcher scroll. Honor the shared speed, intensity, reveal and still-mode inputs.
-4. Pass `WallpaperRendererTest.launcherLabelsStayReadableInBothMoods`. Keep bright features away from icon rows and preserve the clock/dock veils. See the [readability rules](docs/DESIGN_SYSTEM.md#wallpaper-readability).
-5. Inspect both treatments, portrait and landscape, multiple animation times, still mode, calm/dimming, and launcher offsets. Generate full-resolution previews before updating [store assets](docs/TESTING.md#build-store-assets).
+Start with the [scene implementation guide](docs/SCENES.md). For a concrete example, trace Starfall from `WallpaperCatalog` through `Scene.STARFALL` to `NightSky.starfall`. Keep its stored ID independent from its display name.
+
+For review, include a still and a short motion sample at the same seed. Show the stock palette, a custom tint and a quiet frame behind launcher text. Check `WallpaperRendererTest.launcherLabelsStayReadable`, still mode and both orientations. Record the target device and frame rate for any performance claims. Include [reference provenance](docs/REFERENCES.md) when you use visual inspiration.
+
+For desktop changes, run `node --test studio-web/studio.test.cjs` and check an exported QR image in Android’s Saved screen.
 
 UI changes follow the [design system](docs/DESIGN_SYSTEM.md): use theme tokens and `ic_*` vector glyphs, follow its ember color rules for the live marker, brand light trail, and saved heart, and check large text and wide windows.
 

@@ -191,7 +191,7 @@ internal class AuroraScene(private val k: RenderKit) {
     }
 
     fun draw(canvas: Canvas, f: Frame, solstice: Boolean) {
-        val sunX = 610f + sin(f.t * 0.17f) * 72f * f.amount + f.shiftX(0.45f)
+        val sunX = f.sunX
         land.sky(canvas, f, solstice, sunX)
         if (f.night) land.stars(canvas, f)
         if (solstice) {

@@ -16,6 +16,10 @@ import kotlin.math.atan2
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+internal val Frame.sunX get() = 610f + sin(t * .23f) * 128f * amount + shiftX(.32f) + 176f * variation(645)
+internal val Frame.sunY get() = h * .68f + shiftY(.32f) - minOf(74f, h * .047f) *
+    (.65f + .38f * sin(t * .23f + 1.57f) * amount + depth * 2.6f)
+
 /** Two depths of haze scatter light from the same solar disc. Changing the gaps between
  * the illuminated volumes leaves soft spokes of unlit sky between them. */
 internal class SolsticeLight(private val kit: RenderKit) {
@@ -30,26 +34,30 @@ internal class SolsticeLight(private val kit: RenderKit) {
     fun draw(canvas: Canvas, f: Frame, x: Float) {
         if (distant == null || rose != f.c1 || amber != f.c2) prepare(f.c1, f.c2)
         val radius = minOf(74f, f.h * 0.047f)
-        val y = f.h * 0.68f + f.shiftY(0.4f) - radius * (0.75f - 0.32f * sin(f.t * 0.19f) * f.amount)
+        val elevation = sin(f.t * .23f + 1.57f) * f.amount
+        val y = f.sunY
+        val warmth = if (f.liveColors) .5f + .5f * elevation else .5f
         val reveal = smooth(f.reveal)
-        val span = f.h * 0.63f
-        val wind = sin(f.t * 0.14f) * f.amount
-        val passing = sin(f.t * 0.23f + 1.1f) * f.amount
+        val span = f.h * (0.63f + .085f * f.audio(.34f))
+        val wind = sin(f.t * .32f) * f.amount + .26f * f.offsetX
+        val passing = sin(f.t * .47f + 1.1f) * f.amount
         val mode = kit.modeFor(f)
-        kit.glow(canvas, kit.glowB, x, y, 400f, minOf(270f, span * 0.36f), (54f * reveal).toInt(), mode)
+        // Blend the two haze layers without regenerating their noise maps.
+        kit.glow(canvas, kit.glowA, x, y, 780f, span * .53f, ((1f - warmth) * 75f * reveal).toInt(), mode)
+        kit.glow(canvas, kit.glowB, x, y, 400f, minOf(270f, span * 0.36f), ((22f + 51f * warmth) * reveal).toInt(), mode)
         canvas.withSave {
             translate(x, y)
             scale(1f + 0.94f * f.composition, 1f)
             bounds.set(-span, -span, span, 0f)
             kit.luminous(ink, f.night)
             withSave {
-                rotate(-1.8f + 4.1f * wind)
-                ink.alpha = ((198f + 29f * passing) * reveal).toInt()
+                rotate(-1.8f + 8.1f * wind)
+                ink.alpha = ((218f - 65f * warmth + 27f * passing) * reveal).toInt()
                 drawBitmap(checkNotNull(distant), null, bounds, ink)
             }
             withSave {
-                rotate(1.5f + 2.4f * wind - 3.9f * passing)
-                ink.alpha = ((209f - 34f * passing) * reveal).toInt()
+                rotate(1.5f + 4.4f * wind - 7.9f * passing)
+                ink.alpha = ((151f + 77f * warmth - 23f * passing) * reveal).toInt()
                 drawBitmap(checkNotNull(nearby), null, bounds, ink)
             }
         }

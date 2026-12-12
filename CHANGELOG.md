@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Added
+
+- Browse full-screen, compare scenes, recover editor drafts and organize saved looks in folders.
+- Share looks and backups, preview rotation, recover deleted looks and clean up unused photos.
+- Mix light, dust and linen layers, try system colors and experiment with photo depth or shaders.
+- Preview five designs in the offline desktop playground and transfer settings by QR.
+
+### Changed
+
+- Refine Starfall, Long exposure, Threshold, Solstice and Basalt with individual depth controls.
+- Separate development installs and verify the production certificate before release.
+
+### Fixed
+
+- Keep gallery filters when swiping between designs and skip duplicate looks during restore.
+
 ## 1.1.0
 
 - Add Pixel weave live wallpaper and editable scene palettes (8d587e1)

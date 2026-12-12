@@ -20,6 +20,9 @@ enum class ScenePalette(val label: String, val colors: List<Int>? = null) {
     CUSTOM("Custom"),
 }
 
+enum class Lighting { ORIGINAL, DAYLIGHT, SYSTEM }
+enum class Playback { CONTINUOUS, SETTLE, UNLOCK }
+
 data class WallpaperSettings(
     val presetId: String = "orbit-exposure",
     val speed: Float = 0.5f,
@@ -40,6 +43,23 @@ data class WallpaperSettings(
     val musicReactive: Boolean = false,
     val customColors: List<Int> = WallpaperCatalog.find(presetId).colors,
     val customColorCount: Int = 3,
+    val seed: Int = 0,
+    val lighting: Lighting = Lighting.ORIGINAL,
+    val playback: Playback = Playback.CONTINUOUS,
+    val touch: Boolean = false,
+    val weather: Boolean = false,
+    val liveColors: Boolean = true,
+    val shadeTop: Float = 0f,
+    val gpuEffects: Boolean = false,
+    val adaptiveContrast: Boolean = false,
+    val seasonal: Boolean = false,
+    val chargingGlow: Boolean = false,
+    val batteryReactive: Boolean = false,
+    val solarLighting: Boolean = false,
+    val depth: Float = .5f,
+    val photoDepth: Boolean = false,
+    val studioLayers: Int = 0,
+    val shadeBottom: Float = 0f,
 ) {
     val colorCount: Int = if (palette == ScenePalette.CUSTOM && customColors.size == 3 &&
         customColorCount in 1..3) customColorCount else 3
@@ -143,27 +163,13 @@ object WallpaperCatalog {
             listOf(0xFF0D0718.toInt(), 0xFFFFA865.toInt(), 0xFF8740C6.toInt()),
         ),
         WallpaperPreset(
-            "abstract-ribbon", "Disc tilt", "Event horizon", "Cobalt filaments and hot copper light gather around a dark eye.",
-            WallpaperKind.ABSTRACT,
-            listOf(0xFF010307.toInt(), 0xFF548EF3.toInt(), 0xFFFF663B.toInt()),
-        ),
-        WallpaperPreset(
-            "abstract-orbit", "Ribbon width", "Chromatic loop", "A beveled ribbon threads through three crossings as light travels around its polished edge.",
-            WallpaperKind.ABSTRACT,
-            listOf(0xFF12060F.toInt(), 0xFFF33C3E.toInt(), 0xFFFF92BD.toInt()),
-        ),
-        WallpaperPreset(
-            "texture-basalt", "Light direction", "Basalt", "Raking light catches fractured basalt columns on either side of a deep cleft.",
+            "texture-basalt", "Light direction", "Basalt", "A cool mineral sheen and warm light sweep across the fractured faces of a basalt gorge.",
             WallpaperKind.TEXTURE,
-            listOf(0xFF080C15.toInt(), 0xFF6D88B9.toInt(), 0xFFCD9679.toInt()),
+            listOf(0xFF02060B.toInt(), 0xFF54C9D5.toInt(), 0xFFFF7844.toInt()),
         ),
         WallpaperPreset(
             "ascii-echo", "Trace height", "Echo trace", "A phosphor sweep leaves a waterfall of glowing character traces.",
             WallpaperKind.ASCII, listOf(0xFF080611.toInt(), 0xFFE187AC.toInt(), 0xFF8785DF.toInt()),
-        ),
-        WallpaperPreset(
-            "glass-spectrum", "Spectrum spread", "Split spectrum", "A beam sweeps through a turning glass prism and opens into a moving fan of color.",
-            WallpaperKind.GLASS, listOf(0xFF060918.toInt(), 0xFF75CDE8.toInt(), 0xFFFF9785.toInt()),
         ),
         WallpaperPreset(
             "texture-satin", "Fold depth", "Folded satin", "Soft ridges of mulberry silk catch light along their folded edges.",
@@ -175,11 +181,44 @@ object WallpaperCatalog {
             WallpaperKind.TEXTURE, listOf(0xFF030405.toInt(), 0xFF92979C.toInt(), 0xFFE6E6E1.toInt()),
         ),
         WallpaperPreset(
+            "texture-topography", "Contour spacing", "Topography",
+            "Fine survey lines trace two shifting ridges and the narrow pass between them.",
+            WallpaperKind.TEXTURE, listOf(0xFF020C11.toInt(), 0xFF61E2CA.toInt(), 0xFFFCC793.toInt()),
+        ),
+        WallpaperPreset(
+            "gradient-silk", "Twist", "Silk",
+            "Two translucent lengths of sea green silk twist through a shaft of light.",
+            WallpaperKind.GRADIENT, listOf(0xFF021118.toInt(), 0xFF60F3D2.toInt(), 0xFF6590EA.toInt()),
+        ),
+        WallpaperPreset(
+            "abstract-bloom", "Bell size", "Bioluminescence",
+            "Jellies pulse in the dark, trailing threads of blue and violet light.",
+            WallpaperKind.ABSTRACT, listOf(0xFF01061A.toInt(), 0xFF38E7FF.toInt(), 0xFFB16AFF.toInt()),
+        ),
+        WallpaperPreset(
+            "orbit-starfall", "Meteor angle", "Starfall",
+            "Meteors cross a river of starlight above a jagged mountain skyline.",
+            WallpaperKind.ORBIT, listOf(0xFF010417.toInt(), 0xFF7296FF.toInt(), 0xFFFFB88B.toInt()),
+        ),
+        WallpaperPreset(
+            "texture-halftone", "Dot spacing", "Halftone",
+            "Two inks overlap on black paper. Each dot swells with the passing wave.",
+            WallpaperKind.TEXTURE, listOf(0xFF090412.toInt(), 0xFFFF5574.toInt(), 0xFF9582FF.toInt()),
+        ),
+        WallpaperPreset(
+            "gradient-leak", "Film exposure", "Light leak",
+            "Red light spills past the edge of a film frame and leaves a soft apricot burn.",
+            WallpaperKind.GRADIENT, listOf(0xFF110515.toInt(), 0xFFFF392F.toInt(), 0xFFFFBD75.toInt()),
+        ),
+        WallpaperPreset(
             "image-custom", "Floating lights", "Your own frame", "Bring a photo to life with gentle drift and floating light.",
             WallpaperKind.IMAGE,
             listOf(0xFF0E1A26.toInt(), 0xFF97BCDB.toInt(), 0xFFE4B59B.toInt()),
         ),
     )
+
+    val retired = setOf("orbit-lens", "orbit-eclipse", "glass-spectrum", "glass-caustics",
+        "abstract-ribbon", "abstract-orbit", "abstract-ferrofluid")
 
     fun find(id: String): WallpaperPreset = presets.firstOrNull { it.id == id } ?: presets.first()
 }

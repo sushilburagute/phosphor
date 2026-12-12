@@ -10,6 +10,8 @@ import dev.sush.phosphor.platform.SettingsStore
 import dev.sush.phosphor.ui.PhosphorApp
 import dev.sush.phosphor.ui.theme.Motion
 
+enum class LaunchDestination { EXPLORE, SAVED, CURRENT, IMPORT }
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -30,6 +32,14 @@ class MainActivity : ComponentActivity() {
                     .start()
             }
         }
-        setContent { PhosphorApp() }
+        // Public shortcut intents only navigate. A wallpaper change always
+        // requires user interaction or a private next-look action.
+        val destination = when (intent.action) {
+            "dev.sush.phosphor.SAVED" -> LaunchDestination.SAVED
+            "dev.sush.phosphor.CURRENT" -> LaunchDestination.CURRENT
+            "dev.sush.phosphor.IMPORT" -> LaunchDestination.IMPORT
+            else -> LaunchDestination.EXPLORE
+        }
+        setContent { PhosphorApp(destination = destination) }
     }
 }

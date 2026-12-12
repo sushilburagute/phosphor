@@ -86,10 +86,24 @@ From a terminal with SDK Platform-Tools on `PATH`:
 ```sh
 adb devices
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n dev.sush.phosphor/.MainActivity
+adb shell am start -n dev.sush.phosphor.debug/dev.sush.phosphor.MainActivity
 ```
 
 If multiple devices are connected, use `adb -s <serial>` with the serial from `adb devices`. Launching the app does not apply a wallpaper; follow the [user guide](USER_GUIDE.md#apply-a-wallpaper).
+
+## Choose a build
+
+| Build | Application ID | Command |
+| --- | --- | --- |
+| Debug | `dev.sush.phosphor.debug` | `./gradlew installDebug` |
+| Beta | `dev.sush.phosphor.beta` | `./gradlew assembleRelease -PphosphorBeta=true` |
+| Stable | `dev.sush.phosphor` | `./gradlew assembleRelease` |
+
+Each installation has separate settings and private photos. To move looks between installations, export a backup from Saved and import it in the other build. Local release APKs need [signing credentials](RELEASING.md) before installation. Only a manual `workflow_dispatch` on main publishes a signed stable APK.
+
+## Try the desktop playground
+
+Open [studio-web/index.html](../studio-web/index.html) locally. The five Canvas scenes and QR generator work without Android Studio. See [desktop setup](../studio-web/README.md) for installation and offline caching.
 
 ## Troubleshooting
 

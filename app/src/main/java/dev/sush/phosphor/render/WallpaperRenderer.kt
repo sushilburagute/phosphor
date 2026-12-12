@@ -1,5 +1,7 @@
 package dev.sush.phosphor.render
 
+import androidx.core.graphics.withScale
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
@@ -11,6 +13,9 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import androidx.core.graphics.withSave
+import dev.sush.phosphor.model.Scene
+import dev.sush.phosphor.model.SceneRegistry
 import dev.sush.phosphor.model.ScenePalette
 import dev.sush.phosphor.model.WallpaperKind
 import dev.sush.phosphor.model.WallpaperPreset
@@ -35,7 +40,9 @@ import kotlin.math.sin
  * ground color in those zones; the renderer tests measure label contrast for every preset.
  */
 class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
+    internal val effects = StudioEffects()
     private val kit = RenderKit()
+    private val shaders = SceneShaders()
     private val frame = Frame()
     private val halftone = Halftone()
     private val orbit = OrbitScene(kit, cacheOrbitBands)
@@ -43,9 +50,10 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
     private val ascii = AsciiScene(kit)
     private val gradient = GradientScene(kit)
     private val glass = GlassScene(kit)
-    private val spectrum = GlassSpectrum(kit)
-    private val abstract = AbstractScene(kit)
     private val texture = TextureScene(kit, halftone)
+    private val sky = NightSky(kit)
+    private val sea = Underwater(kit)
+    private val material = MaterialStudies(kit)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val rect = RectF()
@@ -89,10 +97,20 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         val still = settings.reducedMotion
         val f = frame
         f.h = h
-        f.music = if (preset.id == "ascii-echo" && settings.musicReactive && !still && settings.speed > 0f) musicSpectrum else null
+        val spec = SceneRegistry.spec(preset.id)
+        val scene = spec.scene
+        f.seed = settings.seed
+        f.depth = if (settings.depth.isFinite()) settings.depth.coerceIn(0f, 1f) - .5f else 0f
+        f.music = if (spec.supportsMusic && settings.musicReactive && !still && settings.speed > 0f) musicSpectrum else null
         f.composition = if (settings.composition.isFinite()) settings.composition.coerceIn(0f, 1f) - 0.5f else 0f
+        f.liveColors = settings.liveColors && settings.colorCount == 3
         f.amount = finiteUnit(settings.intensity)
         f.t = if (still) 0f else timeSeconds.takeIf { it.isFinite() }?.times(finiteUnit(settings.speed) * 1.35f) ?: 0f
+        if (settings.seed != 0 && preset.kind != WallpaperKind.IMAGE) {
+            val variation = hash(settings.seed)
+            f.t += (variation and 1023) * .069f
+            f.composition = (f.composition * .65f + ((variation ushr 10 and 1023) / 1023f - .5f) * .7f)
+        }
         f.reveal = if (still || !settings.wakeReveal) 1f else finiteUnit(reveal)
         val awake = if (still || !settings.unlockAnimation) 1f else finiteUnit(unlockReveal)
         // Size determines the default density. Only a live engine adapts it under load.
@@ -122,54 +140,66 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         f.c2 = palette.getOrElse(2) { 0xFFC2A2E2.toInt() }
         kit.prepare(f)
 
-        val saved = canvas.save()
-        canvas.scale(width / 1000f, width / 1000f)
-        canvas.clipRect(0f, 0f, 1000f, h)
-        val toneSave = if (useTones) {
-            val tones = settings.resolvedColors(preset)
-            toneLayer.colorFilter = duotoneFilter(tones[0], tones[1])
-            canvas.saveLayer(0f, 0f, 1000f, h, toneLayer)
-        } else -1
-        paint.shader = null
-        paint.xfermode = null
-        paint.alpha = 255
-        paint.color = f.c0
-        // The ground gradient already fills every pixel for opaque palettes.
-        if (Color.alpha(f.c0) < 255) canvas.drawRect(0f, 0f, 1000f, h, paint)
-        ground(canvas, f)
+        canvas.withScale(width / 1000f, width / 1000f, 0f, 0f) {
+            canvas.clipRect(0f, 0f, 1000f, h)
+            val toneSave = if (useTones) {
+                val tones = settings.resolvedColors(preset)
+                toneLayer.colorFilter = duotoneFilter(tones[0], tones[1])
+                canvas.saveLayer(0f, 0f, 1000f, h, toneLayer)
+            } else -1
+            paint.shader = null
+            paint.xfermode = null
+            paint.alpha = 255
+            paint.color = f.c0
+            // The ground gradient already fills every pixel for opaque palettes.
+            if (Color.alpha(f.c0) < 255) canvas.drawRect(0f, 0f, 1000f, h, paint)
+            ground(canvas, f)
 
-        val artworkSave = canvas.save()
-        val zoom = 1f + (1f - awake) * 0.055f
-        canvas.scale(zoom, zoom, 500f, h * 0.5f)
-        when (preset.kind) {
-            WallpaperKind.ORBIT -> orbit.draw(canvas, f, preset.id)
-            WallpaperKind.AURORA -> aurora.draw(canvas, f, preset.id == "aurora-solstice")
-            WallpaperKind.ASCII -> ascii.draw(canvas, f, terminal = preset.id == "ascii-echo")
-            WallpaperKind.GRADIENT -> gradient.draw(canvas, f, preset.id == "gradient-tide")
-            WallpaperKind.GLASS -> if (preset.id == "glass-spectrum") spectrum.draw(canvas, f) else glass.draw(canvas, f, lenses = false)
-            WallpaperKind.ABSTRACT -> abstract.draw(canvas, f, preset.id == "abstract-orbit")
-            WallpaperKind.TEXTURE -> texture.draw(canvas, f, preset.id)
-            WallpaperKind.IMAGE -> drawImage(canvas, f, settings)
-        }
-        canvas.restoreToCount(artworkSave)
+            canvas.withSave {
+                val zoom = 1f + (1f - awake) * 0.055f
+                scale(zoom, zoom, 500f, h * 0.5f)
+                if (settings.seed != 0 && preset.kind != WallpaperKind.IMAGE) {
+                    val v = hash(settings.seed)
+                    val scale = 1.03f + (v ushr 20 and 255) * .0007f
+                    scale(if (v and (1 shl 28) == 0) scale else -scale, scale, 500f, h * .5f)
+                }
+                when (scene) {
+                    Scene.STARFALL -> sky.starfall(canvas, f)
+                    Scene.TOPOGRAPHY -> material.topography(canvas, f)
+                    Scene.HALFTONE -> material.halftone(canvas, f)
+                    Scene.SILK -> material.silk(canvas, f)
+                    Scene.LEAK -> material.film(canvas, f)
+                    Scene.EXPOSURE, Scene.THRESHOLD, Scene.RINGFALL, Scene.FIRST_LIGHT, Scene.NEBULA -> orbit.draw(canvas, f, scene)
+                    Scene.VEIL, Scene.SOLSTICE -> aurora.draw(canvas, f, scene == Scene.SOLSTICE)
+                    Scene.SIGNAL, Scene.ECHO -> ascii.draw(canvas, f, terminal = scene == Scene.ECHO)
+                    Scene.DAYBREAK, Scene.TIDE -> gradient.draw(canvas, f, scene == Scene.TIDE)
+                    Scene.PRISM -> glass.draw(canvas, f, lenses = false)
+                    Scene.BLOOM -> sea.jellies(canvas, f)
+                    Scene.SATIN, Scene.BASALT, Scene.PIXELS -> texture.draw(canvas, f, scene)
+                    Scene.PHOTO -> drawImage(canvas, f, settings, detailScale)
+                }
+                if (settings.gpuEffects && spec.supportsGpu && detailScale >= .72f) shaders.draw(canvas, f, scene)
+                if (settings.studioLayers != 0) StudioLayers.draw(canvas, settings, f.t)
+            }
 
-        veil(canvas, f, preset.kind == WallpaperKind.IMAGE)
-        if (preset.kind != WallpaperKind.IMAGE && preset.id != "texture-pixel-weave") {
-            drawNoise(canvas, h, 15, heavy = preset.id == "texture-satin")
+            veil(canvas, f, preset.kind == WallpaperKind.IMAGE)
+            if (preset.kind != WallpaperKind.IMAGE && scene != Scene.PIXELS) {
+                drawNoise(canvas, h, 15, heavy = scene == Scene.SATIN)
+            }
+            if (useTones) canvas.restoreToCount(toneSave)
+            effects.draw(canvas, h, settings, f.c1, f.t)
+            // "Calm" darkens the artwork to give launcher labels more contrast.
+            paint.shader = null
+            paint.color = Color.BLACK
+            paint.alpha = max(finiteUnit(settings.darken) * 210f, (1f - awake) * 78f).toInt()
+            if (paint.alpha > 0) canvas.drawRect(0f, 0f, 1000f, h, paint)
+            if (f.reveal < 1f) {
+                val v = 1f - RenderKit.smooth(f.reveal)
+                paint.alpha = (v * v * 255f).toInt()
+                canvas.drawRect(0f, 0f, 1000f, h, paint)
+            }
+            paint.alpha = 255
         }
-        if (useTones) canvas.restoreToCount(toneSave)
-        // "Calm" darkens the artwork to give launcher labels more contrast.
-        paint.shader = null
-        paint.color = Color.BLACK
-        paint.alpha = max(finiteUnit(settings.darken) * 210f, (1f - awake) * 78f).toInt()
-        if (paint.alpha > 0) canvas.drawRect(0f, 0f, 1000f, h, paint)
-        if (f.reveal < 1f) {
-            val v = 1f - RenderKit.smooth(f.reveal)
-            paint.alpha = (v * v * 255f).toInt()
-            canvas.drawRect(0f, 0f, 1000f, h, paint)
-        }
-        paint.alpha = 255
-        canvas.restoreToCount(saved)
     }
 
     /** A quiet base gradient so the ground is never a flat fill. */
@@ -207,24 +237,27 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         paint.shader = null
     }
 
-    private fun drawImage(canvas: Canvas, f: Frame, settings: WallpaperSettings) {
+    private var photoMesh: PhotoMesh? = null
+
+    private fun drawImage(canvas: Canvas, f: Frame, settings: WallpaperSettings, detailScale: Float) {
         loadImage(settings.imagePath)
         val bitmap = importedBitmap
         if (bitmap == null) {
             gradient.draw(canvas, f, false)
             return
         }
-        val motion = if (settings.reducedMotion) 0f else f.amount
+        val travel = 1f + f.depth * 1.5f
+        val motion = if (settings.reducedMotion) 0f else f.amount * travel
         val h = f.h
         // Reserve overscan in both axes, including landscape and foldables,
         // for the combined image drift and surface parallax.
-        val travelX = 32f * motion + if (settings.parallax && !settings.reducedMotion) f.travelX else 0f
-        val travelY = 38f * motion + if (settings.parallax && !settings.reducedMotion) f.travelY else 0f
+        val travelX = 32f * motion + if (settings.parallax && !settings.reducedMotion) f.travelX * travel else 0f
+        val travelY = 38f * motion + if (settings.parallax && !settings.reducedMotion) f.travelY * travel else 0f
         val scale = max((1000f + 2f * travelX) / bitmap.width, (h + 2f * travelY) / bitmap.height)
         val bw = bitmap.width * scale
         val bh = bitmap.height * scale
-        val driftX = sin(f.t * 0.4f) * 32f * motion + f.shiftX(1f)
-        val driftY = cos(f.t * 0.31f) * 38f * motion + f.shiftY(1f)
+        val driftX = sin(f.t * 0.4f) * 32f * motion + f.shiftX(travel)
+        val driftY = cos(f.t * 0.31f) * 38f * motion + f.shiftY(travel)
         val left = cropOrigin(1000f, bw, settings.imageFocusX, travelX) + driftX
         val top = cropOrigin(h, bh, settings.imageFocusY, travelY) + driftY
         rect.set(left, top, left + bw, top + bh)
@@ -232,10 +265,11 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         paint.alpha = 255
         val tinted = settings.palette != ScenePalette.ORIGINAL && settings.colorCount == 3
         paint.colorFilter = if (tinted) duotoneFilter(f.c0, f.c1) else null
-        canvas.drawBitmap(bitmap, null, rect, paint)
+        if (settings.photoDepth && !settings.reducedMotion && detailScale >= .72f) {
+            val mesh = photoMesh ?: PhotoMesh(bitmap).also { photoMesh = it }
+            mesh.draw(canvas, bitmap, rect, paint, driftX * .24f, driftY * .24f)
+        } else canvas.drawBitmap(bitmap, null, rect, paint)
         paint.colorFilter = null
-        // Independent foreground motes create depth without pretending a flat image
-        // has been segmented into separate objects.
         motes(canvas, f, (36f + 72f * f.composition).toInt(), if (tinted) f.c2 else f.c1)
     }
 
@@ -286,6 +320,7 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         if (path == importedPath) return
         importedBitmap?.recycle()
         importedBitmap = null
+        photoMesh = null
         importedPath = path
         if (path.isNullOrBlank()) return
         try {
@@ -331,10 +366,12 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
 
     fun release() {
         musicSpectrum = null
+        shaders.release()
         frame.music = null
         importedBitmap?.recycle()
         importedBitmap = null
         importedPath = null
+        photoMesh = null
         toneFilter = null
         toneLayer.colorFilter = null
         noise?.recycle()

@@ -59,6 +59,16 @@ internal fun PaletteControl(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Color palette", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val system = listOf(android.R.color.system_neutral1_1000, android.R.color.system_accent1_200,
+                    android.R.color.system_accent3_300).map { context.getColor(it) }
+                FilterChip(
+                    selected = settings.palette == ScenePalette.CUSTOM && settings.customColors == system && settings.colorCount == 3,
+                    onClick = { onChange(settings.copy(palette = ScenePalette.CUSTOM, customColors = system, customColorCount = 3)) },
+                    label = { Text(androidx.compose.ui.res.stringResource(dev.sush.phosphor.R.string.material_palette)) },
+                )
+            }
             ScenePalette.entries.forEach { palette ->
                 FilterChip(
                     selected = settings.palette == palette,
@@ -66,6 +76,11 @@ internal fun PaletteControl(
                     label = { Text(palette.label) },
                 )
             }
+        }
+        val liveHint = dev.sush.phosphor.model.SceneRegistry.spec(preset.id).liveColorHint
+        if (liveHint != null && settings.colorCount == 3) {
+            ToggleRow("Live colors", liveHint, settings.liveColors, { onChange(settings.copy(liveColors = it)) },
+                enabled = !settings.reducedMotion && settings.speed > 0f)
         }
         if (settings.palette == ScenePalette.CUSTOM) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -93,6 +108,7 @@ internal fun PaletteControl(
                 }
             }
         }
+        ColorLibrary(preset, settings, onChange)
     }
     editing?.let { index ->
         val slot = if (settings.colorCount == 1) 1 else index

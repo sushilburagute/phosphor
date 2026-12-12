@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,10 +33,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,9 +74,12 @@ fun Section(title: String, @DrawableRes icon: Int, content: @Composable () -> Un
 }
 
 @Composable
-fun SliderRow(label: String, value: Float, description: String? = null, enabled: Boolean = true, onChange: (Float) -> Unit) {
+fun SliderRow(label: String, value: Float, description: String? = null, enabled: Boolean = true, defaultValue: Float = .5f, onChange: (Float) -> Unit) {
+    val change by rememberUpdatedState(onChange)
     Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.fillMaxWidth().pointerInput(enabled, defaultValue) {
+            if (enabled) detectTapGestures(onDoubleTap = { change(defaultValue) })
+        }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
             Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(end = 12.dp))
             Text(
                 "${(value * 100).toInt()}%",
@@ -81,7 +90,11 @@ fun SliderRow(label: String, value: Float, description: String? = null, enabled:
         if (description != null) Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         Slider(
             value = value, onValueChange = onChange, enabled = enabled,
-            modifier = Modifier.semantics { contentDescription = label; stateDescription = "${(value * 100).toInt()} percent" },
+            modifier = Modifier.semantics {
+                contentDescription = label
+                stateDescription = "${(value * 100).toInt()} percent"
+                if (enabled) customActions = listOf(CustomAccessibilityAction("Reset $label") { change(defaultValue); true })
+            },
         )
     }
 }
@@ -162,6 +175,30 @@ fun HomeScreenOverlay(modifier: Modifier = Modifier) {
             Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth().padding(bottom = tall * 0.075f), horizontalArrangement = Arrangement.SpaceBetween) {
                 repeat(4) { Box(Modifier.size(d(52f)).clip(RoundedCornerShape(d(16f))).background(tile)) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LockScreenOverlay() {
+    BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = "Sample clock and notification" }) {
+        val scale = maxWidth.value / 360f
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        fun d(value: Int) = (value * scale).dp
+        fun t(value: Int) = (value * scale / fontScale).sp
+        Column(Modifier.fillMaxWidth().padding(horizontal = d(16)), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(d(65)))
+            Text("Thursday, 13 November", color = Color.White, fontFamily = PhosphorType.Text, fontSize = t(16), lineHeight = t(20))
+            Text("12:45", color = Color.White, fontFamily = PhosphorType.Display, fontSize = t(96), lineHeight = t(104))
+            Spacer(Modifier.height(d(35)))
+            Row(Modifier.fillMaxWidth().background(Color(0xD91A1C22), RoundedCornerShape(d(22))).padding(d(16)),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d(12))) {
+                Glyph(R.drawable.ic_wake, null, Modifier.size(d(24)), Color.White)
+                Column {
+                    Text("Calendar", color = Color.White, fontFamily = PhosphorType.Title, fontSize = t(14), lineHeight = t(19))
+                    Text("Lunch in 15 minutes", color = Color.White, fontFamily = PhosphorType.Text, fontSize = t(14), lineHeight = t(19))
+                }
             }
         }
     }

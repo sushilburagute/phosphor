@@ -11,6 +11,9 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.SweepGradient
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withRotation
+import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
@@ -123,11 +126,14 @@ internal class GlassScene(private val k: RenderKit) : GradientField.Source {
             // A violet fold crosses one continuous wash of apricot light.
             val fold = (sy - sx * 0.69f - f.h * 0.34f + sin(sx * 0.004f + t * 0.32f) * 105f) / 255f
             val crease = exp(-fold * fold)
-            val edge = fold - 1.03f
+            val edge = fold - 0.94f
             val warm = exp(-edge * edge * 0.45f)
-            w1 = (lamp * 0.76f + warm * 1.05f) * base * (1f - crease * 0.77f)
-            w2 = (crease * 0.93f + (1f - warm) * 0.36f) * base
-            hot = warm * lamp * base * 0.68f
+            // A dark violet valley with a narrow peach crest. The steeper
+            // transition lets adjacent ribs pick up visibly different colours.
+            val crest = warm * warm * warm * warm
+            w1 = (lamp * 0.68f + warm * 0.95f + crest * 0.52f) * base * (1f - crease * 0.92f)
+            w2 = (crease * 1.20f + (1f - warm) * 0.26f) * base
+            hot = crest * lamp * base * 0.84f
         }
         val brightness = when {
             !f.night -> 0.9f
@@ -158,13 +164,12 @@ internal class GlassScene(private val k: RenderKit) : GradientField.Source {
         canvas.drawRect(cx - 600f, -10f, cx + 600f, f.h + 10f, k.fill)
         for (c in 0 until 3) {
             val s = 1f + spread * (c - 1)
-            val saved = canvas.save()
-            canvas.translate(cx, cy)
-            canvas.skew(0f, shear)
-            canvas.scale(scaleX * s, scaleY * (1f + (s - 1f) * 0.5f))
-            canvas.translate(-(cx + shift), -cy)
-            field.drawClamped(canvas, channels[c], cx + shift - 1400f, -400f, cx + shift + 1400f, f.h + 400f)
-            canvas.restoreToCount(saved)
+            canvas.withTranslation(cx, cy) {
+                canvas.skew(0f, shear)
+                scale(scaleX * s, scaleY * (1f + (s - 1f) * 0.5f))
+                translate(-(cx + shift), -cy)
+                field.drawClamped(canvas, channels[c], cx + shift - 1400f, -400f, cx + shift + 1400f, f.h + 400f)
+            }
         }
     }
 
@@ -187,36 +192,33 @@ internal class GlassScene(private val k: RenderKit) : GradientField.Source {
             val cx = x + width / 2f
             // Each flute sweeps a slightly different slice of the lamp as it passes behind the pane.
             val sweep = sin(t * 0.66f + index * 0.43f) * a
-            val shift = (cx - 500f) * 0.13f + sin(index * 1.7f) * 16f + sweep * 26f
-            val shear = 0.10f * sin(index * 0.9f + t * 0.38f)
-            val scale = 0.32f + sweep * 0.055f
+            val shift = (cx - 500f) * 0.13f + sin(index * 1.7f) * 9f + sweep * 27f
+            val shear = 0.16f * sin(index * 0.9f + t * 0.38f)
+            val scale = 0.19f + sweep * 0.038f
             val spread = 0.032f + sweep * 0.009f
-            val saved = canvas.save()
-            canvas.clipRect(x, 0f, x + width + 0.5f, h)
-            refract(canvas, f, cx, h * 0.5f, scale, 1f, shift, shear, spread)
+            canvas.withClip(x, 0f, x + width + 0.5f, h) {
+                refract(canvas, f, cx, h * 0.5f, scale, 1f, shift, shear, spread)
 
-            // Caustic: the rib focuses a narrow band of light into a bright thread.
-            val focusX = x + width * (0.58f + 0.22f * sin(index * 1.3f + t * 0.23f) * 0.5f + 0.12f * ((lampX - cx) / 1000f).coerceIn(-1f, 1f))
-            val cs = canvas.save()
-            canvas.clipRect(focusX - 1.5f, 0f, focusX + 1.5f, h)
-            canvas.translate(focusX, 0f)
-            canvas.scale(0.06f, 1f)
-            canvas.translate(-(focusX + shift * 1.4f), 0f)
-            plain.alpha = if (f.night) 80 else 75
-            k.blend(plain, if (f.night) RenderKit.Mode.ADD else RenderKit.Mode.SCREEN)
-            field.drawClamped(canvas, plain, focusX + shift * 1.4f - 600f, -10f, focusX + shift * 1.4f + 600f, h + 10f)
-            k.normal(plain)
-            canvas.restoreToCount(cs)
+                // Caustic: the rib focuses a narrow band of light into a bright thread.
+                val focusX = x + width * (0.58f + 0.22f * sin(index * 1.3f + t * 0.23f) * 0.5f + 0.12f * ((lampX - cx) / 1000f).coerceIn(-1f, 1f))
+                canvas.withClip(focusX - 1.5f, 0f, focusX + 1.5f, h) {
+                    translate(focusX, 0f)
+                    scale(0.06f, 1f)
+                    translate(-(focusX + shift * 1.4f), 0f)
+                    plain.alpha = if (f.night) 80 else 75
+                    k.blend(plain, if (f.night) RenderKit.Mode.ADD else RenderKit.Mode.SCREEN)
+                    field.drawClamped(canvas, plain, focusX + shift * 1.4f - 600f, -10f, focusX + shift * 1.4f + 600f, h + 10f)
+                    k.normal(plain)
+                }
 
-            // Shading across the flute, then the specular lip.
-            val shade = canvas.save()
-            canvas.translate(x, 0f)
-            canvas.scale(width, 1f)
-            p.shader = flute
-            canvas.drawRect(0f, 0f, 1f, h, p)
-            canvas.restoreToCount(shade)
-            p.shader = null
-            canvas.restoreToCount(saved)
+                // Shading across the flute, then the specular lip.
+                canvas.withTranslation(x, 0f) {
+                    scale(width, 1f)
+                    p.shader = flute
+                    drawRect(0f, 0f, 1f, h, p)
+                }
+                p.shader = null
+            }
 
             k.luminous(s, f.night)
             s.color = Color.WHITE
@@ -272,40 +274,37 @@ internal class GlassScene(private val k: RenderKit) : GradientField.Source {
         k.glow(canvas, k.glowA, cx, cy, spot * 2.6f, spot * 2.2f, min255(70f * power), mode)
         k.glow(canvas, if (night) k.glowWhite else k.glowB, cx, cy, spot, spot * 0.85f, min255(150f * power), mode)
 
-        val saved = canvas.save()
         clip.reset()
         clip.addCircle(x, y, r, Path.Direction.CW)
-        canvas.clipPath(clip)
-        // Fresnel reflections and a magnified, inverted image distinguish a lens from a flat disc.
-        val m = 1.4f + light * 0.24f
-        refract(canvas, f, x, y, -m, -m, 0f, 0f, 0.027f)
-        val flipped = canvas.save()
-        canvas.translate(x, y)
-        canvas.scale(-m, -m)
-        canvas.translate(-x, -y)
-        printScreen(canvas, f)
-        // A lens gathers light: its body glows a little brighter than the world around it.
-        plain.alpha = if (night) 33 else 35
-        k.blend(plain, if (night) RenderKit.Mode.ADD else RenderKit.Mode.INK)
-        field.drawClamped(canvas, plain, x - 1000f, y - 1000f, x + 1000f, y + 1000f)
-        k.reset(plain)
-        canvas.restoreToCount(flipped)
-        canvas.translate(x, y)
-        canvas.save()
-        canvas.rotate(f.t * GRADIENT_PACE * 9f + x * 0.2f)
-        k.stroke.shader = holo
-        k.stroke.strokeWidth = r * 0.055f
-        k.stroke.alpha = if (night) 42 else 38
-        k.blend(k.stroke, if (night) RenderKit.Mode.SCREEN else RenderKit.Mode.INK)
-        canvas.drawCircle(0f, 0f, r * 0.93f, k.stroke)
-        k.reset(k.stroke)
-        k.stroke.strokeWidth = 1f
-        canvas.restore()
-        canvas.scale(r, r)
-        k.fill.shader = rim
-        canvas.drawCircle(0f, 0f, 1f, k.fill)
-        k.reset(k.fill)
-        canvas.restoreToCount(saved)
+        canvas.withClip(clip) {
+            // Fresnel reflections and a magnified, inverted image distinguish a lens from a flat disc.
+            val m = 1.4f + light * 0.24f
+            refract(canvas, f, x, y, -m, -m, 0f, 0f, 0.027f)
+            canvas.withTranslation(x, y) {
+                canvas.scale(-m, -m)
+                canvas.translate(-x, -y)
+                printScreen(canvas, f)
+                // A lens gathers light: its body glows a little brighter than the world around it.
+                plain.alpha = if (night) 33 else 35
+                k.blend(plain, if (night) RenderKit.Mode.ADD else RenderKit.Mode.INK)
+                field.drawClamped(canvas, plain, x - 1000f, y - 1000f, x + 1000f, y + 1000f)
+                k.reset(plain)
+            }
+            canvas.translate(x, y)
+            canvas.withRotation(f.t * GRADIENT_PACE * 9f + x * 0.2f) {
+                k.stroke.shader = holo
+                k.stroke.strokeWidth = r * 0.055f
+                k.stroke.alpha = if (night) 42 else 38
+                k.blend(k.stroke, if (night) RenderKit.Mode.SCREEN else RenderKit.Mode.INK)
+                drawCircle(0f, 0f, r * 0.93f, k.stroke)
+                k.reset(k.stroke)
+                k.stroke.strokeWidth = 1f
+            }
+            canvas.scale(r, r)
+            k.fill.shader = rim
+            canvas.drawCircle(0f, 0f, 1f, k.fill)
+            k.reset(k.fill)
+        }
 
         // Specular: a soft window reflection and a thin crescent on the far rim.
         val s = k.stroke

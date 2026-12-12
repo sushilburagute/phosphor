@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_saved">Saved looks</string>
+    <string name="shortcut_current">Current look</string>
+    <string name="shortcut_import">Import photo</string>
+    <string name="next_look">Next look</string>
+    <string name="next_look_description">Switch to the next saved Phosphor wallpaper.</string>
+    <string name="next_look_inactive">Set Phosphor as your live wallpaper first.</string>
+    <string name="next_look_empty">Save another look in Phosphor to switch wallpapers.</string>
+</resources>

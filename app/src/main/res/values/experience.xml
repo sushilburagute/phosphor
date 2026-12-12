@@ -1,0 +1,35 @@
+<resources>
+    <string name="browse_fullscreen">Browse full screen</string>
+    <string name="current_wallpaper">Current wallpaper</string>
+    <string name="edit_current">Edit current wallpaper</string>
+    <string name="resume_draft">Resume %1$s draft</string>
+    <string name="discard">Discard</string>
+    <string name="discard_question">Discard this draft?</string>
+    <string name="compare_slider">%1$s on the left, %2$s on the right</string>
+    <string name="back_gallery">Back to gallery</string>
+    <string name="viewer_swipe">%1$d of %2$d · Swipe vertically to browse</string>
+    <string name="swipe_compare">Swipe to compare with another wallpaper</string>
+    <string name="comparing_to">Left · %1$s</string>
+    <string name="compare">Compare</string>
+    <string name="end_compare">Stop comparing</string>
+    <string name="edit_look">Edit</string>
+    <string name="edit_tune">Tune</string>
+    <string name="edit_copy">Copy settings</string>
+    <string name="edit_paste">Paste colors and motion</string>
+    <string name="copied_tuning">Colors and motion copied</string>
+    <string name="edit_more">Editing options</string>
+    <string name="edit_reset">Reset</string>
+    <string name="edit_section_reset">Reset %1$s</string>
+    <string name="edit_expand">Expand %1$s</string>
+    <string name="edit_collapse">Collapse %1$s</string>
+    <string name="edit_scene">Scene</string>
+    <string name="edit_colors">Colors</string>
+    <string name="edit_lighting">Lighting and shade</string>
+    <string name="edit_advanced">Advanced</string>
+    <string name="edit_battery">Battery and wake</string>
+    <string name="edit_motion">Motion</string>
+    <string name="draft_swipe">Your last edit stays in Explore until you edit another wallpaper.</string>
+    <string name="recover_look">You can restore it from Recently deleted.</string>
+    <string name="hide_viewer">Hide controls</string>
+    <string name="show_viewer">Show controls</string>
+</resources>

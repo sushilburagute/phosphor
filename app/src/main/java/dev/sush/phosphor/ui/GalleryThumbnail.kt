@@ -4,6 +4,8 @@ import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.util.LruCache
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
@@ -80,13 +83,16 @@ internal fun GalleryThumbnail(preset: WallpaperPreset, settings: WallpaperSettin
             ThumbnailRequest(preset, settings.copy(reducedMotion = reduced), size)
         }
         var bitmap by remember(request) { mutableStateOf(GalleryThumbnails.cached(request)) }
+        val opacity = remember(request) { Animatable(if (bitmap != null || reduced) 1f else 0f) }
         LaunchedEffect(request) {
             if (bitmap == null) bitmap = GalleryThumbnails.load(request)
+            if (bitmap != null && opacity.value < 1f) opacity.animateTo(1f, tween(140))
         }
         bitmap?.let {
             Image(
                 bitmap = it.asImageBitmap(), contentDescription = null,
-                modifier = Modifier.fillMaxSize().testTag("thumbnail-${preset.id}"),
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value }
+                    .testTag("thumbnail-${preset.id}"),
                 contentScale = ContentScale.FillBounds,
             )
         }

@@ -1,5 +1,7 @@
 package dev.sush.phosphor.platform
 
+import dev.sush.phosphor.model.Lighting
+import dev.sush.phosphor.model.Playback
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -102,13 +104,30 @@ class SettingsStore(context: Context) {
     }
 
     private fun write(key: String, settings: WallpaperSettings) {
-        preferences.edit().putString(key, encode(settings).toString()).apply()
+        preferences.edit { putString(key, encode(settings).toString()) }
     }
 
     companion object {
         fun decode(json: JSONObject): WallpaperSettings {
             val defaults = WallpaperSettings(presetId = json.optString("presetId", WallpaperCatalog.presets.first().id))
             return defaults.copy(
+                seed = json.optInt("seed", 0),
+                lighting = Lighting.entries.find { it.name == json.optString("lighting") } ?: defaults.lighting,
+                playback = Playback.entries.find { it.name == json.optString("playback") } ?: defaults.playback,
+                liveColors = json.optBoolean("liveColors", true),
+                weather = json.optBoolean("weather", false),
+                touch = json.optBoolean("touch", false),
+                shadeTop = number(json, "shadeTop", 0f),
+                gpuEffects = json.optBoolean("gpuEffects", false),
+                adaptiveContrast = json.optBoolean("adaptiveContrast", false),
+                seasonal = json.optBoolean("seasonal", false),
+                chargingGlow = json.optBoolean("chargingGlow", false),
+                batteryReactive = json.optBoolean("batteryReactive", false),
+                solarLighting = json.optBoolean("solarLighting", false),
+                depth = number(json, "depth", .5f),
+                photoDepth = json.optBoolean("photoDepth", false),
+                studioLayers = json.optInt("studioLayers", 0).takeIf { it in 0..7 } ?: 0,
+                shadeBottom = number(json, "shadeBottom", 0f),
                 musicReactive = json.optBoolean("musicReactive", defaults.musicReactive),
                 composition = number(json, "composition", defaults.composition),
                 palette = ScenePalette.entries.firstOrNull { it.name == json.optString("palette") } ?: defaults.palette,
@@ -132,6 +151,23 @@ class SettingsStore(context: Context) {
 
         fun encode(settings: WallpaperSettings): JSONObject = JSONObject().apply {
             put("presetId", settings.presetId)
+            put("seed", settings.seed)
+            put("lighting", settings.lighting.name)
+            put("playback", settings.playback.name)
+            put("liveColors", settings.liveColors)
+            put("weather", settings.weather)
+            put("touch", settings.touch)
+            put("shadeTop", bounded(settings.shadeTop, 0f))
+            if (settings.gpuEffects) put("gpuEffects", true)
+            if (settings.adaptiveContrast) put("adaptiveContrast", true)
+            if (settings.seasonal) put("seasonal", true)
+            if (settings.chargingGlow) put("chargingGlow", true)
+            if (settings.batteryReactive) put("batteryReactive", true)
+            if (settings.solarLighting) put("solarLighting", true)
+            if (settings.depth != .5f) put("depth", bounded(settings.depth, .5f))
+            if (settings.photoDepth) put("photoDepth", true)
+            if (settings.studioLayers in 1..7) put("studioLayers", settings.studioLayers)
+            put("shadeBottom", bounded(settings.shadeBottom, 0f))
             if (settings.musicReactive) put("musicReactive", true)
             put("composition", bounded(settings.composition, 0.5f))
             put("palette", settings.palette.name)

@@ -5,6 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Path
 import android.graphics.SweepGradient
+import androidx.core.graphics.withRotation
+import androidx.core.graphics.withSave
+import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
@@ -36,26 +39,25 @@ internal class OrbitFirstLight(private val orbit: OrbitKit) {
         k.glow(canvas, k.glowA, sunX, sunY, 690f, 275f, (61 * light).toInt(), RenderKit.Mode.SCREEN)
         k.glow(canvas, k.glowB, sunX, sunY, 280f, 104f, (127 * light).toInt(), RenderKit.Mode.SCREEN)
 
-        val flare = canvas.save()
-        canvas.rotate(angle + 90f, sunX, sunY)
-        k.glow(canvas, k.glowB, sunX, sunY, 345f, 21f, (146 * light).toInt(), RenderKit.Mode.ADD)
-        k.glow(canvas, k.glowWhite, sunX, sunY, 171f, 5f, (150 * light).toInt(), RenderKit.Mode.ADD)
-        k.glow(canvas, k.glowWhite, sunX, sunY - 5f, 95f, 64f, (144 * light).toInt(), RenderKit.Mode.SCREEN)
-        k.glow(canvas, k.glowB, sunX, sunY - 12f, 45f, 122f, (69 * light).toInt(), RenderKit.Mode.SCREEN)
-        k.glow(canvas, k.glowWhite, sunX, sunY - 10f, 17f, 108f, (96 * light).toInt(), RenderKit.Mode.SCREEN)
-        k.fill.color = mix(f.c2, Color.WHITE, 0.88f)
-        canvas.drawCircle(sunX, sunY, 14f, k.fill)
-        canvas.restoreToCount(flare)
+        canvas.withRotation(angle + 90f, sunX, sunY) {
+            k.glow(canvas, k.glowB, sunX, sunY, 345f, 21f, (146 * light).toInt(), RenderKit.Mode.ADD)
+            k.glow(canvas, k.glowWhite, sunX, sunY, 171f, 5f, (150 * light).toInt(), RenderKit.Mode.ADD)
+            k.glow(canvas, k.glowWhite, sunX, sunY - 5f, 95f, 64f, (144 * light).toInt(), RenderKit.Mode.SCREEN)
+            k.glow(canvas, k.glowB, sunX, sunY - 12f, 45f, 122f, (69 * light).toInt(), RenderKit.Mode.SCREEN)
+            k.glow(canvas, k.glowWhite, sunX, sunY - 10f, 17f, 108f, (96 * light).toInt(), RenderKit.Mode.SCREEN)
+            k.fill.color = mix(f.c2, Color.WHITE, 0.88f)
+            drawCircle(sunX, sunY, 14f, k.fill)
+        }
 
-        val planet = canvas.save()
-        k.path.rewind()
-        k.path.addCircle(earthX, earthY, radius, Path.Direction.CW)
-        canvas.clipPath(k.path)
-        canvas.drawColor(mix(f.c0, Color.BLACK, 0.45f))
-        k.glow(canvas, k.glowA, sunX + 5f, sunY + 30f, 850f, 280f, (75 * light).toInt(), RenderKit.Mode.SCREEN)
-        drawClouds(canvas, f, earthX, earthY, radius)
-        k.glow(canvas, k.glowB, sunX, sunY + 15f, 225f, 62f, (74 * light).toInt(), RenderKit.Mode.SCREEN)
-        canvas.restoreToCount(planet)
+        canvas.withSave {
+            k.path.rewind()
+            k.path.addCircle(earthX, earthY, radius, Path.Direction.CW)
+            canvas.clipPath(k.path)
+            drawColor(mix(f.c0, Color.BLACK, 0.45f))
+            k.glow(canvas, k.glowA, sunX + 5f, sunY + 30f, 850f, 280f, (75 * light).toInt(), RenderKit.Mode.SCREEN)
+            drawClouds(canvas, f, earthX, earthY, radius)
+            k.glow(canvas, k.glowB, sunX, sunY + 15f, 225f, 62f, (74 * light).toInt(), RenderKit.Mode.SCREEN)
+        }
 
         drawAtmosphere(canvas, f, earthX, earthY, radius, angle, light)
     }
@@ -75,23 +77,22 @@ internal class OrbitFirstLight(private val orbit: OrbitKit) {
                 floatArrayOf(0f, 0.014f, 0.058f, 0.115f, 0.193f, 0.81f, 0.88f, 0.936f, 0.984f, 1f),
             )
         }
-        val saved = canvas.save()
-        canvas.translate(x, y)
-        canvas.rotate(angle)
-        val stroke = k.stroke
-        stroke.shader = atmosphere
-        k.blend(stroke, RenderKit.Mode.SCREEN)
-        stroke.alpha = (27 * light).toInt()
-        stroke.strokeWidth = 35f
-        canvas.drawCircle(0f, 0f, radius + 17f, stroke)
-        stroke.alpha = (59 * light).toInt()
-        stroke.strokeWidth = 13f
-        canvas.drawCircle(0f, 0f, radius + 8f, stroke)
-        stroke.alpha = (208 * light).toInt()
-        stroke.strokeWidth = 3.4f
-        canvas.drawCircle(0f, 0f, radius + 2f, stroke)
-        k.reset(stroke)
-        canvas.restoreToCount(saved)
+        canvas.withTranslation(x, y) {
+            rotate(angle)
+            val stroke = k.stroke
+            stroke.shader = atmosphere
+            k.blend(stroke, RenderKit.Mode.SCREEN)
+            stroke.alpha = (27 * light).toInt()
+            stroke.strokeWidth = 35f
+            drawCircle(0f, 0f, radius + 17f, stroke)
+            stroke.alpha = (59 * light).toInt()
+            stroke.strokeWidth = 13f
+            drawCircle(0f, 0f, radius + 8f, stroke)
+            stroke.alpha = (208 * light).toInt()
+            stroke.strokeWidth = 3.4f
+            drawCircle(0f, 0f, radius + 2f, stroke)
+            k.reset(stroke)
+        }
     }
 
     private fun drawClouds(canvas: Canvas, f: Frame, earthX: Float, earthY: Float, radius: Float) {

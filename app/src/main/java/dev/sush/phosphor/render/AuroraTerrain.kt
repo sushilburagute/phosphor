@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withSave
 import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import kotlin.math.abs
@@ -14,7 +16,7 @@ import kotlin.math.sqrt
 
 /** Three relief maps viewed from across the water or snowfield. Store illumination separately
  * from ink so a palette edit can recolor the rock without resampling the terrain. */
-internal class AuroraTerrain(private val solstice: Boolean) {
+internal class AuroraTerrain(private val kit: RenderKit, private val solstice: Boolean) {
     // Evenly spaced cross sections, west to east. The sun sits in the broad saddle at x ≈ 610.
     private val profiles = if (solstice) arrayOf(
         intArrayOf(164, 202, 270, 272, 226, 236, 153, 139, 101, 118, 188, 193, 241, 200),
@@ -41,21 +43,31 @@ internal class AuroraTerrain(private val solstice: Boolean) {
         val shore = f.h * 0.752f
         val scale = minOf(1f, f.h / 1450f)
         // Align the reflected banks at the waterline, then compress them into the lake.
-        val saved = canvas.save()
-        if (reflection) {
-            val water = shore + f.shiftY(1.15f)
-            canvas.clipRect(0f, water, 1000f, f.h)
-            canvas.scale(1f, -0.46f, 0f, water)
-            paint.alpha = 70
+        canvas.withSave {
+            if (reflection) {
+                val water = shore + f.shiftY(1.15f)
+                clipRect(0f, water, 1000f, f.h)
+                scale(1f, -0.46f, 0f, water)
+                paint.alpha = 70
+            }
+            for (layer in profiles.indices) {
+                val depth = 0.28f + 0.435f * layer
+                val drift = if (solstice) sin(f.t * .20f) * f.amount * (layer - 1) * 27f else 0f
+                val x = LEFT + f.shiftX(depth) + drift
+                val y = shore + f.shiftY(depth)
+                bounds.set(x, y - (ROWS - TOE) * STEP * scale, x + COLS * STEP, y + TOE * STEP * scale)
+                drawBitmap(checkNotNull(bitmaps[layer]), null, bounds, paint)
+                if (solstice && layer < 2) {
+                    // Sunlit mist slips behind the nearer ridge, anchored to the terrain.
+                    val mistX = 540f + sin(f.t * .32f + layer * 2f) * 365f * f.amount
+                    val warmth = if (f.liveColors) .5f + .5f * sin(f.t * .23f + layer) else .6f
+                    val mistY = y - (96f - 42f * layer) * scale
+                    val alpha = (68f - layer * 15f) * f.reveal
+                    kit.glow(canvas, kit.glowA, mistX + f.shiftX(depth), mistY, 720f, 82f * scale, (alpha * (1f - warmth)).toInt())
+                    kit.glow(canvas, kit.glowB, mistX + f.shiftX(depth), mistY, 720f, 82f * scale, (alpha * warmth).toInt())
+                }
+            }
         }
-        for (layer in profiles.indices) {
-            val depth = 0.28f + 0.435f * layer
-            val x = LEFT + f.shiftX(depth)
-            val y = shore + f.shiftY(depth)
-            bounds.set(x, y - (ROWS - TOE) * STEP * scale, x + COLS * STEP, y + TOE * STEP * scale)
-            canvas.drawBitmap(checkNotNull(bitmaps[layer]), null, bounds, paint)
-        }
-        canvas.restoreToCount(saved)
         paint.alpha = 255
     }
 
@@ -79,7 +91,7 @@ internal class AuroraTerrain(private val solstice: Boolean) {
                 val i = relief.skyline[x] * COLS + x
                 pixels[i] = alpha(pixels[i], relief.edgeAlpha[x])
             }
-            val bitmap = bitmaps[layer] ?: Bitmap.createBitmap(COLS, ROWS, Bitmap.Config.ARGB_8888)
+            val bitmap = bitmaps[layer] ?: createBitmap(COLS, ROWS, Bitmap.Config.ARGB_8888)
             bitmap.setPixels(pixels, 0, COLS, 0, 0, COLS, ROWS)
             bitmaps[layer] = bitmap
         }

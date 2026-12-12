@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
+import androidx.core.graphics.createBitmap
 
 /** Shared halftone screen: a dot tile at 45 degrees, tinted per mood. */
 internal class Halftone {
@@ -16,7 +17,7 @@ internal class Halftone {
     fun ensure() {
         if (tile != null) return
         val size = 12
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bitmap)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
         c.drawCircle(3f, 3f, 1.9f, p)

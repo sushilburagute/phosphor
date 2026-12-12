@@ -88,7 +88,7 @@ internal open class PreviewView(context: Context) : View(context) {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_BATTERY_CHANGED) {
                 battery = WallpaperPowerPolicy.fromIntent(intent)
-                if (profile == resolvePowerProfile()) return
+                if (!settings.chargingGlow && !settings.batteryReactive && profile == resolvePowerProfile()) return
             } else {
                 refreshDeviceState()
                 if (intent?.action == Intent.ACTION_SCREEN_OFF) screenInteractive = false
@@ -115,6 +115,8 @@ internal open class PreviewView(context: Context) : View(context) {
         }
         this.preset = preset
         if (this.settings != settings) {
+            renderer.effects.coordinates = if (settings.solarLighting || settings.seasonal) dev.sush.phosphor.platform.Weather.coordinates(context) else null
+            renderer.effects.weatherCode = if (settings.weather) dev.sush.phosphor.platform.Weather.cached(context) else null
             stillSettings = settings.copy(reducedMotion = true)
             playingSettings = settings.copy(speed = 1f)
         }
@@ -123,6 +125,16 @@ internal open class PreviewView(context: Context) : View(context) {
         this.playing = playing
         updateObservers()
         if (changed) wakeFrame()
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (settings.touch && playing && !settings.reducedMotion && !profile.energySaving &&
+            ValueAnimator.areAnimatorsEnabled() && width > 0 && height > 0 &&
+            event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            renderer.effects.ripple(event.x / width, event.y / height, SystemClock.uptimeMillis())
+            frames.request(profile.fps)
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -142,6 +154,8 @@ internal open class PreviewView(context: Context) : View(context) {
         }
         val reveal = if (revealStart < 0 || !animate || profile.energySaving) 1f else
             ((now - revealStart) / 1500f).coerceIn(0f, 1f).also { if (it >= 1f) revealStart = -1L }
+        renderer.effects.batteryPercent = battery.percent
+        renderer.effects.charging = battery.charging
         renderer.musicSpectrum = music.current(now)
         renderer.draw(
             canvas, width, height, if (playing) elapsed else 12f, art,
@@ -149,7 +163,7 @@ internal open class PreviewView(context: Context) : View(context) {
             reveal = reveal,
             tiltX = drawnTiltX, tiltY = drawnTiltY,
         )
-        if (animate && (settings.speed > 0f || reveal < 1f)) {
+        if (animate && (settings.speed > 0f || reveal < 1f || renderer.effects.moving(now))) {
             frames.request(profile.fps)
         }
     }

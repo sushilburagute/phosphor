@@ -4,7 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Shader
-import dev.sush.phosphor.render.RenderKit.Companion.alpha
+import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import kotlin.math.sin
 
@@ -21,11 +21,13 @@ internal class TextureSilk(private val k: RenderKit, private val halftone: Halft
         if (shaderHeight == f.h && shaderGround == f.c0 && shaderInk == f.c1 && shaderNight == f.night) return
         for (band in cloth.indices) {
             val y = f.h * (0.14f + band * 0.205f)
-            val face = mix(f.c0, f.c1, if (f.night) 0.58f else 0.63f)
+            val face = mix(f.c0, f.c1, if (f.night) 0.53f else 0.63f)
+            val sheen = mix(f.c0, f.c1, if (band == 1 || band == 2) 0.74f else 0.62f)
             val shadow = if (f.night) mix(f.c0, Color.BLACK, 0.42f) else mix(f.c0, f.c1, 0.18f)
             val fade = if (f.night) mix(f.c0, f.c1, 0.12f) else f.c0
             cloth[band] = LinearGradient(215f + band * 54f, y - f.h * 0.10f, 620f - band * 32f, y + f.h * 0.30f,
-                intArrayOf(shadow, face, fade), floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
+                intArrayOf(shadow, face, sheen, face, fade),
+                floatArrayOf(0f, 0.39f, 0.48f, 0.57f, 1f), Shader.TileMode.CLAMP)
         }
         shaderHeight = f.h
         shaderGround = f.c0
@@ -96,12 +98,15 @@ internal class TextureSilk(private val k: RenderKit, private val halftone: Halft
             val part = progress - j
             val gx = edge[j * 2] + (edge[j * 2 + 2] - edge[j * 2]) * part
             val gy = edge[j * 2 + 1] + (edge[j * 2 + 3] - edge[j * 2 + 1]) * part
-            val highlight = canvas.save()
-            canvas.translate(gx, gy)
-            val angle = kotlin.math.atan2(edge[j * 2 + 3] - edge[j * 2 + 1], edge[j * 2 + 2] - edge[j * 2])
-            canvas.rotate(Math.toDegrees(angle.toDouble()).toFloat())
-            k.glow(canvas, k.glowB, 0f, 0f, 164f, 21f, 78, mode)
-            canvas.restoreToCount(highlight)
+            canvas.withTranslation(gx, gy) {
+                val angle = kotlin.math.atan2(edge[j * 2 + 3] - edge[j * 2 + 1], edge[j * 2 + 2] - edge[j * 2])
+                rotate(Math.toDegrees(angle.toDouble()).toFloat())
+                // Satin scatters broadly along the weave with a sharp reflection
+                // across it. Keep the highlight near the tangent of the folded lip.
+                k.glow(canvas, k.glowA, 0f, 0f, 209f, 59f, 80, mode)
+                k.glow(canvas, k.glowB, 0f, 0f, 143f, 19f, 112, mode)
+                k.glow(canvas, k.glowWhite, 0f, 0f, 103f, 4f, 165, mode)
+            }
         }
         halftone.ensure()
         p.shader = halftone.shader
