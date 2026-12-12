@@ -31,11 +31,11 @@
 6bf03d39dbe3744acce227d3b697374c3625aae1025fbec8ad9fd7bd58bce431  androidx.core:core:1.16.0/core-1.16.0.aar
 6faa90390d1fdbf0adb9a99bf99de67b94c6c6f35aea9510593a9d17973736a2  androidx.tracing:tracing:1.2.0/tracing-1.2.0.aar
 70b35924e4babcdffa37d0e575ee039c56a2d97123342624c48b603233704341  androidx.collection:collection-jvm:1.5.0/collection-jvm-1.5.0.jar
+71de5d89341b5fcf5dd89da7f44e84d825d0e084cdf3ec77c9abe26b0f0ceb13  com.google.zxing:core:3.5.4/core-3.5.4.jar
 788eeac00159aaedd97f685067cf2c87cbf114c21746732653970e3055231322  androidx.compose.animation:animation-android:1.9.0/animation.aar
 7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05  org.jetbrains:annotations:23.0.0/annotations-23.0.0.jar
 847666d9fc2d4348b6ec76a6a6094f14fb60de631ee4f6992004ec71a4f44336  androidx.compose.material3:material3-android:1.3.2/material3-release.aar
 8ca4032b6d79b351f0b59ad4b580eddbb9423e1652f7c958830687f1eee2ec03  androidx.graphics:graphics-path:1.0.1/graphics-path-1.0.1.aar
-8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82  com.google.zxing:core:3.5.3/core-3.5.3.jar
 9354b415148840ccbaf216b53161ff2c55ccbec90a94d3466e5e573b4b41f34e  androidx.compose.foundation:foundation-layout-android:1.9.0/foundation-layout.aar
 9376cbd1ddf0655e7105886637ea1451461fcfd3a3ceeecffecceaeebb53410b  androidx.compose.ui:ui-util-android:1.9.0/ui-util.aar
 939b4a8697640e77d83e4e8b4c4a9d18f8130198c5961194af8dd9db9dc7c353  androidx.collection:collection-ktx:1.5.0/collection-ktx-1.5.0.jar
