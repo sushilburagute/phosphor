@@ -14,7 +14,7 @@ import kotlin.math.sqrt
 
 /** Three relief maps viewed from across the water or snowfield. Store illumination separately
  * from ink so a palette edit can recolor the rock without resampling the terrain. */
-internal class AuroraTerrain(private val solstice: Boolean) {
+internal class AuroraTerrain(private val kit: RenderKit, private val solstice: Boolean) {
     // Evenly spaced cross sections, west to east. The sun sits in the broad saddle at x ≈ 610.
     private val profiles = if (solstice) arrayOf(
         intArrayOf(164, 202, 270, 272, 226, 236, 153, 139, 101, 118, 188, 193, 241, 200),
@@ -50,10 +50,20 @@ internal class AuroraTerrain(private val solstice: Boolean) {
         }
         for (layer in profiles.indices) {
             val depth = 0.28f + 0.435f * layer
-            val x = LEFT + f.shiftX(depth)
+            val drift = if (solstice) sin(f.t * .20f) * f.amount * (layer - 1) * 27f else 0f
+            val x = LEFT + f.shiftX(depth) + drift
             val y = shore + f.shiftY(depth)
             bounds.set(x, y - (ROWS - TOE) * STEP * scale, x + COLS * STEP, y + TOE * STEP * scale)
             canvas.drawBitmap(checkNotNull(bitmaps[layer]), null, bounds, paint)
+            if (solstice && layer < 2) {
+                // Sunlit mist slips behind the nearer ridge, anchored to the terrain.
+                val mistX = 540f + sin(f.t * .32f + layer * 2f) * 365f * f.amount
+                val warmth = if (f.liveColors) .5f + .5f * sin(f.t * .23f + layer) else .6f
+                val mistY = y - (96f - 42f * layer) * scale
+                val alpha = (68f - layer * 15f) * f.reveal
+                kit.glow(canvas, kit.glowA, mistX + f.shiftX(depth), mistY, 720f, 82f * scale, (alpha * (1f - warmth)).toInt())
+                kit.glow(canvas, kit.glowB, mistX + f.shiftX(depth), mistY, 720f, 82f * scale, (alpha * warmth).toInt())
+            }
         }
         canvas.restoreToCount(saved)
         paint.alpha = 255

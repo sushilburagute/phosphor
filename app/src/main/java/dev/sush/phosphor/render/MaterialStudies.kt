@@ -4,7 +4,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.SweepGradient
 import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.mix
@@ -20,13 +19,6 @@ internal class MaterialStudies(private val k: RenderKit) {
     private val contours by lazy { Array(66) { Path() } }
     private val unitX by lazy { FloatArray(129) { cos(it * .049087385f) } }
     private val unitY by lazy { FloatArray(129) { sin(it * .049087385f) } }
-    private var reflections: SweepGradient? = null
-    private var cold = 0
-    private var warm = 0
-
-    fun release() {
-        reflections = null
-    }
 
     fun topography(c: Canvas, f: Frame) {
         val t = f.t * f.amount * 0.19f
@@ -136,54 +128,6 @@ internal class MaterialStudies(private val k: RenderKit) {
             k.glow(c, k.glowB, x, h, 34f, 508f, (85f * exposure).toInt(), RenderKit.Mode.SCREEN)
             k.glow(c, k.glowWhite, x, h, 4f, 368f, (146f * exposure).toInt())
         }
-        c.restoreToCount(save)
-    }
-
-    fun ferrofluid(c: Canvas, f: Frame) {
-        val t = f.t * f.amount * 0.31f
-        val save = c.save()
-        c.translate(500f + f.shiftX(1.4f), f.h * 0.52f + f.shiftY(1.4f))
-        c.rotate(11f * sin(t) + f.offsetX * 17f)
-        val r = minOf(334f, f.h * 0.24f)
-        val pull = 0.28f + 0.46f * f.composition
-        k.glow(c, k.glowA, -r, -r, r * 1.65f, r * 1.65f, 88)
-        k.glow(c, k.glowB, r, r, r * 1.8f, r * 1.8f, 82)
-        if (reflections == null || cold != f.c1 || warm != f.c2) {
-            cold = f.c1
-            warm = f.c2
-            reflections = SweepGradient(0f, 0f,
-                intArrayOf(Color.BLACK, warm, Color.WHITE, warm, Color.BLACK, cold, Color.BLACK, cold,
-                    Color.WHITE, cold, Color.BLACK, cold, Color.BLACK),
-                floatArrayOf(0f, 0.08f, 0.102f, 0.12f, 0.21f, 0.3f, 0.37f, 0.51f, 0.57f, 0.59f, 0.7f, 0.9f, 1f))
-        }
-        pen.shader = reflections
-        // Nested reflective bands follow a single animated surface profile.
-        val samples = if (f.detail > 0.6f) 300 else 180
-        for (ring in 0..35) {
-            val u = ring / 35f
-            val radius = r * (1f - u * 0.84f)
-            val yOffset = 56f * sin(u * 4f + t)
-            path.rewind()
-            for (i in 0 until samples) {
-                val a = 6.283185f * i / samples
-                val peak = 0.5f + 0.5f * cos(a * 13f + 3f * sin(3f * a + t) + u)
-                val v = radius * (1f + 0.14f * sin(a * 3f - t + u) + 0.08f * sin(5f * a + t) +
-                    pull * peak * peak * peak * (1f - u))
-                val x = v * cos(a) - u * 87f
-                val y = v * sin(a) * 1.24f + yOffset
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            path.close()
-            val shine = 1f - abs(sin(9f * u + 0.28f * sin(t)))
-            val tint = mix(f.c1, f.c2, u)
-            ink.color = mix(f.c0, tint, 0.035f + 0.45f * shine * shine * shine * shine)
-            c.drawPath(path, ink)
-            pen.strokeWidth = if (ring == 0) 3f else 10f
-            pen.alpha = (235f * shine * shine).toInt()
-            c.drawPath(path, pen)
-        }
-        pen.shader = null
-        pen.alpha = 255
         c.restoreToCount(save)
     }
 }

@@ -83,39 +83,4 @@ internal class Underwater(private val k: RenderKit) {
             c.restoreToCount(save)
         }
     }
-
-    fun caustics(c: Canvas, f: Frame) {
-        val t = f.t * f.amount * 0.37f
-        val step = 155f + 112f * f.composition
-        val save = c.save()
-        c.translate(f.shiftX(1f), f.shiftY(1f))
-        k.glow(c, k.glowB, 750f, f.h * 0.51f, 1180f, f.h * 0.56f, 130)
-        k.glow(c, k.glowA, 130f, f.h * 0.28f, 740f, f.h * 0.53f, 90)
-        // Warp both families of lines by the same displacement field so intersections stay attached.
-        for (axis in 0..1) {
-            val across = if (axis == 0) f.h else 1000f
-            val along = if (axis == 0) 1000f else f.h
-            for (row in -3..(across / step).toInt() + 3) {
-                val at = row * step
-                path.rewind()
-                for (i in -22..(along / 14f).toInt() + 22) {
-                    val x = if (axis == 0) i * 14f else at
-                    val y = if (axis == 0) at else i * 14f
-                    val u = x / step
-                    val v = y / step
-                    val dx = step * (0.39f * sin(v * 2.2f + u + t) + 0.17f * sin(v * 3.1f - u * 0.62f - t))
-                    val dy = step * (0.38f * cos(u * 2.5f - v - t) + 0.22f * cos(v * 2.61f + u + t))
-                    if (i == -22) path.moveTo(x + dx, y + dy) else path.lineTo(x + dx, y + dy)
-                }
-                val light = (0.69f + 0.31f * sin(t + row * 3f + axis))
-                for (pass in 0..3) {
-                    line.strokeWidth = when (pass) { 0 -> 35f; 1 -> 17f; 2 -> 8f; else -> 2.7f }
-                    line.color = alpha(mix(f.c1, Color.WHITE, pass * 0.125f), ((12 + pass * pass * 12) * light).toInt())
-                    c.drawPath(path, line)
-                }
-            }
-        }
-        c.restoreToCount(save)
-        plankton(c, f)
-    }
 }

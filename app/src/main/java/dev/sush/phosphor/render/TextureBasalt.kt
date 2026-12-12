@@ -28,7 +28,7 @@ internal class TextureBasalt {
     private var meshRows = 0
     private var vertices = FloatArray(0)
     private var relief = FloatArray(0)
-    private val lights = arrayOfNulls<ColorMatrixColorFilter>(96)
+    private val lights = arrayOfNulls<ColorMatrixColorFilter>(192)
     private var ground = 0
     private var slate = 0
     private var mineral = 0
@@ -41,7 +41,8 @@ internal class TextureBasalt {
             mineral = f.c2
             lights.fill(null)
         }
-        val light = (0.48f + f.composition * 0.74f + 0.20f * f.amount * sin(f.t * 0.32f)).coerceIn(0f, 1f)
+        val sweep = if (f.liveColors) .43f * f.amount * sin(f.t * .46f) else 0f
+        val light = (.51f + f.composition * .78f + sweep + .12f * f.offsetX).coerceIn(0f, 1f)
         val step = (light * lights.lastIndex).roundToInt()
         ink.colorFilter = lights[step] ?: lighting(step.toFloat() / lights.lastIndex).also { lights[step] = it }
         var i = 0
@@ -61,17 +62,17 @@ internal class TextureBasalt {
     // The baked RGB channels contain skylight and diffuse illumination from two oblique directions.
     // Relighting the rock takes one draw regardless of the number of columns in view.
     private fun lighting(light: Float): ColorMatrixColorFilter {
-        val cool = mix(slate, Color.WHITE, 0.09f)
-        val amber = mix(slate, mineral, 0.90f)
+        val cool = mix(slate, Color.WHITE, 0.15f)
+        val amber = mix(slate, mineral, 0.97f)
         val matrix = FloatArray(20)
         for (i in 0..2) {
             val shift = 16 - i * 8
             val base = (ground ushr shift) and 255
             val sky = (((cool ushr shift) and 255) - base) / 255f
             val sun = (((amber ushr shift) and 255) - base) / 255f
-            matrix[5 * i] = sky
-            matrix[5 * i + 1] = sun * (1f - light)
-            matrix[5 * i + 2] = sky * light
+            matrix[5 * i] = sky * .66f
+            matrix[5 * i + 1] = sun * (1f - light) * 1.53f
+            matrix[5 * i + 2] = sky * light * 1.4f
             matrix[5 * i + 4] = base.toFloat()
         }
         matrix[18] = 1f

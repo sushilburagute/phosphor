@@ -87,7 +87,10 @@ internal object LookArchive {
                         photos += importImage(context, Uri.fromFile(tmp))
                     } finally { tmp.delete() }
                 }
-                val looks = entries.map { parse(it, photos.getOrNull(it.optInt("photo", -1))) }
+                val looks = entries.filterNot {
+                    it.getJSONObject("settings").getString("presetId") in WallpaperCatalog.retired && !it.has("photo")
+                }.map { parse(it, photos.getOrNull(it.optInt("photo", -1))) }
+                require(looks.isNotEmpty())
                 val palettes = decodePaletteLibrary(root.optString("palettes")).take(256)
                     .joinToString(";") { it.joinToString(",") }
                 complete = true

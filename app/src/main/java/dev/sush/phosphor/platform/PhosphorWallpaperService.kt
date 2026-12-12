@@ -189,7 +189,7 @@ class PhosphorWallpaperService : WallpaperService() {
             val home = store.load()
             val id = libraryPrefs.getString("lock_look", null)
             if (isLocked() && id != null) {
-                return SavedLooks(libraryPrefs).load(home).find { it.id == id }?.settings ?: home
+                return SavedLooks(libraryPrefs).load(home).find { it.id == id && it.settings.presetId !in WallpaperCatalog.retired }?.settings ?: home
             }
             return home
         }

@@ -114,6 +114,7 @@ class SettingsStore(context: Context) {
                 seed = json.optInt("seed", 0),
                 lighting = Lighting.entries.find { it.name == json.optString("lighting") } ?: defaults.lighting,
                 playback = Playback.entries.find { it.name == json.optString("playback") } ?: defaults.playback,
+                liveColors = json.optBoolean("liveColors", true),
                 weather = json.optBoolean("weather", false),
                 touch = json.optBoolean("touch", false),
                 shadeTop = number(json, "shadeTop", 0f),
@@ -144,6 +145,7 @@ class SettingsStore(context: Context) {
             put("seed", settings.seed)
             put("lighting", settings.lighting.name)
             put("playback", settings.playback.name)
+            put("liveColors", settings.liveColors)
             put("weather", settings.weather)
             put("touch", settings.touch)
             put("shadeTop", bounded(settings.shadeTop, 0f))

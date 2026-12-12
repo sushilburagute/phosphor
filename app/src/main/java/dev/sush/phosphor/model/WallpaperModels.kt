@@ -48,6 +48,7 @@ data class WallpaperSettings(
     val playback: Playback = Playback.CONTINUOUS,
     val touch: Boolean = false,
     val weather: Boolean = false,
+    val liveColors: Boolean = true,
     val shadeTop: Float = 0f,
     val shadeBottom: Float = 0f,
 ) {
@@ -153,27 +154,13 @@ object WallpaperCatalog {
             listOf(0xFF0D0718.toInt(), 0xFFFFA865.toInt(), 0xFF8740C6.toInt()),
         ),
         WallpaperPreset(
-            "abstract-ribbon", "Disc tilt", "Event horizon", "Cobalt filaments and hot copper light gather around a dark eye.",
-            WallpaperKind.ABSTRACT,
-            listOf(0xFF010307.toInt(), 0xFF548EF3.toInt(), 0xFFFF663B.toInt()),
-        ),
-        WallpaperPreset(
-            "abstract-orbit", "Ribbon width", "Chromatic loop", "A beveled ribbon threads through three crossings as light travels around its polished edge.",
-            WallpaperKind.ABSTRACT,
-            listOf(0xFF12060F.toInt(), 0xFFF33C3E.toInt(), 0xFFFF92BD.toInt()),
-        ),
-        WallpaperPreset(
-            "texture-basalt", "Light direction", "Basalt", "Raking light catches fractured basalt columns on either side of a deep cleft.",
+            "texture-basalt", "Light direction", "Basalt", "A cool mineral sheen and warm light sweep across the fractured faces of a basalt gorge.",
             WallpaperKind.TEXTURE,
-            listOf(0xFF080C15.toInt(), 0xFF6D88B9.toInt(), 0xFFCD9679.toInt()),
+            listOf(0xFF02060B.toInt(), 0xFF54C9D5.toInt(), 0xFFFF7844.toInt()),
         ),
         WallpaperPreset(
             "ascii-echo", "Trace height", "Echo trace", "A phosphor sweep leaves a waterfall of glowing character traces.",
             WallpaperKind.ASCII, listOf(0xFF080611.toInt(), 0xFFE187AC.toInt(), 0xFF8785DF.toInt()),
-        ),
-        WallpaperPreset(
-            "glass-spectrum", "Spectrum spread", "Split spectrum", "A beam sweeps through a turning glass prism and opens into a moving fan of color.",
-            WallpaperKind.GLASS, listOf(0xFF060918.toInt(), 0xFF75CDE8.toInt(), 0xFFFF9785.toInt()),
         ),
         WallpaperPreset(
             "texture-satin", "Fold depth", "Folded satin", "Soft ridges of mulberry silk catch light along their folded edges.",
@@ -183,11 +170,6 @@ object WallpaperCatalog {
             "texture-pixel-weave", "Pixel spacing", "Pixel weave",
             "Two folded bands of square pixels catch the light. A few glints slip from one cell to the next.",
             WallpaperKind.TEXTURE, listOf(0xFF030405.toInt(), 0xFF92979C.toInt(), 0xFFE6E6E1.toInt()),
-        ),
-        WallpaperPreset(
-            "orbit-lens", "Disk angle", "Lensed light",
-            "The far edge of a hot disk bends up and over the shadow of a black hole.",
-            WallpaperKind.ORBIT, listOf(0xFF010309.toInt(), 0xFF568BFF.toInt(), 0xFFFF883E.toInt()),
         ),
         WallpaperPreset(
             "texture-topography", "Contour spacing", "Topography",
@@ -203,21 +185,6 @@ object WallpaperCatalog {
             "abstract-bloom", "Bell size", "Bioluminescence",
             "Jellies pulse in the dark, trailing threads of blue and violet light.",
             WallpaperKind.ABSTRACT, listOf(0xFF01061A.toInt(), 0xFF38E7FF.toInt(), 0xFFB16AFF.toInt()),
-        ),
-        WallpaperPreset(
-            "orbit-eclipse", "Moon size", "Eclipse",
-            "Sunlight slips around the moon and scatters into fine rays along the rim.",
-            WallpaperKind.ORBIT, listOf(0xFF020207.toInt(), 0xFF957AE7.toInt(), 0xFFFFBA73.toInt()),
-        ),
-        WallpaperPreset(
-            "glass-caustics", "Ripple size", "Caustics",
-            "Sunlight breaks into a net of moving reflections on the sea floor.",
-            WallpaperKind.GLASS, listOf(0xFF020D19.toInt(), 0xFF4BCFC8.toInt(), 0xFF366CED.toInt()),
-        ),
-        WallpaperPreset(
-            "abstract-ferrofluid", "Magnetic pull", "Ferrofluid",
-            "A polished drop of magnetic ink stretches into peaks under a moving light.",
-            WallpaperKind.ABSTRACT, listOf(0xFF050409.toInt(), 0xFFA6BDE9.toInt(), 0xFFF28567.toInt()),
         ),
         WallpaperPreset(
             "orbit-starfall", "Meteor angle", "Starfall",
@@ -240,6 +207,9 @@ object WallpaperCatalog {
             listOf(0xFF0E1A26.toInt(), 0xFF97BCDB.toInt(), 0xFFE4B59B.toInt()),
         ),
     )
+
+    val retired = setOf("orbit-lens", "orbit-eclipse", "glass-spectrum", "glass-caustics",
+        "abstract-ribbon", "abstract-orbit", "abstract-ferrofluid")
 
     fun find(id: String): WallpaperPreset = presets.firstOrNull { it.id == id } ?: presets.first()
 }

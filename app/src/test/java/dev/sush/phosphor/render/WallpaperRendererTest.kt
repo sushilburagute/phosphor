@@ -223,14 +223,28 @@ class WallpaperRendererTest {
     }
 
     @Test
+    fun sceneLightingCanBeDisabledWithoutStoppingTheAnimation() {
+        for (id in listOf("orbit-starfall", "orbit-exposure", "orbit-threshold", "aurora-solstice", "texture-basalt")) {
+            val preset = WallpaperCatalog.find(id)
+            val active = WallpaperSettings(presetId = id)
+            val fixed = active.copy(liveColors = false)
+            val a = render(preset, active, time = 4f)
+            val b = render(preset, fixed, time = 4f)
+            val c = render(preset, fixed, time = 9f)
+            try {
+                assertFalse("Live colors have no effect for " + id, a.sameAs(b))
+                assertFalse("Disabling colors freezes " + id, b.sameAs(c))
+            } finally { a.recycle(); b.recycle(); c.recycle() }
+        }
+    }
+
+    @Test
     fun variantsHaveDifferentCompositionsEvenWithMatchingColors() {
         for ((firstId, secondId) in listOf("aurora-veil" to "aurora-solstice", "gradient-daybreak" to "gradient-tide",
-                "ascii-signal" to "ascii-echo", "glass-prism" to "glass-spectrum", "texture-basalt" to "texture-satin",
-                "orbit-lens" to "abstract-ribbon", "orbit-eclipse" to "orbit-first-light",
+                "ascii-signal" to "ascii-echo", "glass-prism" to "gradient-silk", "texture-basalt" to "texture-satin",
                 "orbit-starfall" to "orbit-exposure", "texture-topography" to "texture-pixel-weave",
                 "texture-halftone" to "gradient-daybreak", "gradient-silk" to "texture-satin",
-                "gradient-leak" to "glass-prism", "abstract-ferrofluid" to "abstract-orbit",
-                "glass-caustics" to "gradient-tide", "abstract-bloom" to "glass-caustics")) {
+                "gradient-leak" to "glass-prism", "abstract-bloom" to "gradient-tide")) {
             val firstPreset = WallpaperCatalog.find(firstId)
             val secondPreset = WallpaperCatalog.find(secondId).copy(colors = firstPreset.colors)
             val first = render(firstPreset)

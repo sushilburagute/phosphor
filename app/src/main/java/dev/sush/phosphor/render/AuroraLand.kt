@@ -47,8 +47,8 @@ internal class AuroraLand(private val k: RenderKit) {
     private val rowBody = FloatArray(3)
 
     private var key = 0L
-    private val fjord = AuroraTerrain(solstice = false)
-    private val mesas = AuroraTerrain(solstice = true)
+    private val fjord = AuroraTerrain(k, solstice = false)
+    private val mesas = AuroraTerrain(k, solstice = true)
     private var groundShader: Shader? = null
     private var snowShine: Shader? = null
 

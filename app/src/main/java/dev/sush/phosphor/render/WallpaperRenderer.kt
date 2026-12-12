@@ -44,8 +44,6 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
     private val ascii = AsciiScene(kit)
     private val gradient = GradientScene(kit)
     private val glass = GlassScene(kit)
-    private val spectrum = GlassSpectrum(kit)
-    private val abstract = AbstractScene(kit)
     private val texture = TextureScene(kit, halftone)
     private val sky = NightSky(kit)
     private val sea = Underwater(kit)
@@ -95,6 +93,7 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         f.h = h
         f.music = if (preset.id == "ascii-echo" && settings.musicReactive && !still && settings.speed > 0f) musicSpectrum else null
         f.composition = if (settings.composition.isFinite()) settings.composition.coerceIn(0f, 1f) - 0.5f else 0f
+        f.liveColors = settings.liveColors && settings.colorCount == 3
         f.amount = finiteUnit(settings.intensity)
         f.t = if (still) 0f else timeSeconds.takeIf { it.isFinite() }?.times(finiteUnit(settings.speed) * 1.35f) ?: 0f
         if (settings.seed != 0 && preset.kind != WallpaperKind.IMAGE) {
@@ -156,23 +155,18 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
             canvas.scale(if (v and (1 shl 28) == 0) scale else -scale, scale, 500f, h * .5f)
         }
         when (preset.id) {
-            "orbit-lens" -> sky.lens(canvas, f)
-            "orbit-eclipse" -> sky.eclipse(canvas, f)
             "orbit-starfall" -> sky.starfall(canvas, f)
-            "glass-caustics" -> sea.caustics(canvas, f)
-            "abstract-bloom" -> sea.jellies(canvas, f)
             "texture-topography" -> material.topography(canvas, f)
             "texture-halftone" -> material.halftone(canvas, f)
             "gradient-silk" -> material.silk(canvas, f)
             "gradient-leak" -> material.film(canvas, f)
-            "abstract-ferrofluid" -> material.ferrofluid(canvas, f)
             else -> when (preset.kind) {
                 WallpaperKind.ORBIT -> orbit.draw(canvas, f, preset.id)
                 WallpaperKind.AURORA -> aurora.draw(canvas, f, preset.id == "aurora-solstice")
                 WallpaperKind.ASCII -> ascii.draw(canvas, f, terminal = preset.id == "ascii-echo")
                 WallpaperKind.GRADIENT -> gradient.draw(canvas, f, preset.id == "gradient-tide")
-                WallpaperKind.GLASS -> if (preset.id == "glass-spectrum") spectrum.draw(canvas, f) else glass.draw(canvas, f, lenses = false)
-                WallpaperKind.ABSTRACT -> abstract.draw(canvas, f, preset.id == "abstract-orbit")
+                WallpaperKind.GLASS -> glass.draw(canvas, f, lenses = false)
+                WallpaperKind.ABSTRACT -> sea.jellies(canvas, f)
                 WallpaperKind.TEXTURE -> texture.draw(canvas, f, preset.id)
                 WallpaperKind.IMAGE -> drawImage(canvas, f, settings)
             }
@@ -368,7 +362,6 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         noise = null
         noiseShader = null
         halftone.release()
-        material.release()
         texture.release()
         orbit.release()
         aurora.release()

@@ -17,6 +17,7 @@ internal fun WallpaperSettings.forPreset(preset: WallpaperPreset, importedPath: 
     val path = importedPath.takeIf { preset.kind == WallpaperKind.IMAGE }
     return copy(
         presetId = preset.id,
+        liveColors = presetId != preset.id || liveColors,
         seed = if (presetId == preset.id) seed else 0,
         imagePath = path,
         musicReactive = musicReactive && presetId == preset.id && preset.id == "ascii-echo",

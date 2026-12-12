@@ -58,6 +58,16 @@ class StudioIntegrationTest {
         assertThrows(IllegalArgumentException::class.java) { LookArchive.code(photo) }
     }
 
+    @Test fun aLegacyArchiveRestoresOnlyTheAvailableLooks() {
+        val bytes = ByteArrayOutputStream()
+        val removed = WallpaperCatalog.retired.map { look.copy(settings = settings.copy(presetId = it)) }
+        LookArchive.write(bytes, removed + look, "")
+        val restored = LookArchive.read(context, bytes.toByteArray().inputStream()).first
+        assertEquals(settings, restored.single().settings)
+        assertEquals(21, WallpaperCatalog.presets.count { it.kind != WallpaperKind.IMAGE })
+        assertTrue(WallpaperCatalog.presets.none { it.id in WallpaperCatalog.retired })
+    }
+
     @Test fun qrRoundTrip() {
         val file = File.createTempFile("code", ".png", context.cacheDir)
         file.outputStream().use { LookArchive.code(look).compress(Bitmap.CompressFormat.PNG, 100, it) }

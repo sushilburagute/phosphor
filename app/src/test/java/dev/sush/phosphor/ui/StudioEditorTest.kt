@@ -29,6 +29,16 @@ class StudioEditorTest {
         assertEquals(original, history.undo(halfway))
     }
 
+    @Test fun curatedColorsRemainValidCustomPalettes() {
+        for ((id, options) in sceneColors) {
+            assertEquals(id, dev.sush.phosphor.model.WallpaperCatalog.find(id).id)
+            for ((_, colors) in options) {
+                assertEquals(3, colors.distinct().size)
+                assertEquals(listOf(colors), decodePaletteLibrary(colors.joinToString(",")))
+            }
+        }
+    }
+
     @Test fun colorsAreOpaqueAndTransparentPixelsAreIgnored() {
         val pixels = IntArray(100) { if (it < 70) Color.TRANSPARENT else if (it < 90) Color.RED else Color.GREEN }
         val colors = photoColors(pixels)

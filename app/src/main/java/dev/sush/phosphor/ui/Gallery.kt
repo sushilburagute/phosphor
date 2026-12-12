@@ -150,7 +150,7 @@ internal fun Gallery(
             },
             actions = {
                 if (saved) {
-                    LibraryTools(looks, onRestore)
+                    LibraryTools(looks.filter { it.settings.presetId !in WallpaperCatalog.retired }, onRestore)
                     TextButton(onClick = onRotation) { Text("Rotation") }
                 } else {
                     Box {

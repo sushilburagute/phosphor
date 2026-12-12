@@ -34,9 +34,9 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
         val reveal = smooth(f.reveal)
         // A camera pointed at the celestial pole records nested, incomplete star trails.
         val drift = sin(f.t * 0.13f) * f.amount
-        val cx = 382f + drift * 12f + f.shiftX(0.22f)
+        val cx = 382f + drift * 32f + f.shiftX(0.22f)
         val cy = horizon - minOf(h * 0.25f, 480f) + f.shiftY(0.22f)
-        val flat = 0.91f
+        val flat = 0.90f + .042f * f.offsetY
         orbit.stars(canvas, f, 95, 0f, horizon, 0.14f)
         k.glow(canvas, k.glowA, cx, cy, 590f, minOf(h * 0.30f, 535f), (54 * reveal).toInt(), RenderKit.Mode.SCREEN)
         k.glow(canvas, k.glowB, 720f, horizon - 38f, 710f, minOf(235f, h * 0.14f), (106 * reveal).toInt(), RenderKit.Mode.SCREEN)
@@ -56,6 +56,10 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
             (71 * reveal).toInt(), RenderKit.Mode.SCREEN)
         canvas.restoreToCount(saved)
 
+        // The last light above the shore warms as the trails brighten.
+        val heat = if (f.liveColors) .5f + .5f * sin(f.t * .35f) * f.amount else .24f
+        k.glow(canvas, k.glowB, 690f + drift * 65f, horizon, 440f, h * .085f,
+            (reveal * (55f + heat * 95f)).toInt(), RenderKit.Mode.SCREEN)
         val rise = minOf(h * 0.13f, 190f)
         ridge(canvas, f, horizon, rise, far = true)
         ridge(canvas, f, horizon, rise, far = false)
@@ -77,18 +81,20 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
             rotate(f.t * SKY_RATE)
             for (i in groups.indices) {
                 val level = i % 4
+                val sweep = if (f.liveColors) .5f + .5f * sin(.43f * f.t + i * .68f) * f.amount else 0f
                 val hue = when (i / 4) {
-                    0 -> f.c1
+                    0 -> mix(f.c1, f.c2, .36f * sweep)
                     1 -> mix(f.c1, Color.WHITE, 0.57f)
                     else -> mix(f.c2, Color.WHITE, 0.17f)
                 }
                 val pulse = 0.85f + sin(f.t * 0.36f + i) * 0.15f * f.amount
-                val opacity = ((42 + 38 * level) * light * pulse).toInt()
+                val opacity = ((58 + 44 * level) * light * pulse).toInt()
                 stroke.color = hue
                 stroke.alpha = opacity
-                stroke.strokeWidth = 0.85f + level * 0.36f
+                stroke.strokeWidth = 1.1f + level * 0.43f
                 drawPath(groups[i].tail, stroke)
-                stroke.alpha = opacity * 3 / 4
+                stroke.color = mix(hue, Color.WHITE, .38f + .31f * sweep)
+                stroke.alpha = opacity.coerceAtMost(255)
                 stroke.strokeWidth *= 1.3f
                 drawPath(groups[i].head, stroke)
             }
@@ -150,16 +156,17 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
     private fun water(canvas: Canvas, f: Frame, horizon: Float, reveal: Float) {
         val p = k.stroke
         k.luminous(p, f.night)
-        val lines = (56 + 70 * f.detail).toInt()
+        val lines = (96 + 115 * f.detail).toInt()
         for (i in 0 until lines) {
-            val distance = fraction(i * 37 + 5)
+            val distance = (fraction(i * 37 + 5) + f.t * f.amount * .071f) % 1f
             val y = horizon + 5f + distance * distance * (f.h - horizon)
-            val ripple = sin(f.t * 0.38f + i * 2.3f) * f.amount
-            val x = fraction(i * 23 + 89) * 1050f + ripple * (3f + distance * 11f) + f.shiftX(0.6f)
-            val warm = smooth(1f - abs(x - 710f - f.shiftX(0.6f)) / (146f + distance * 168f))
-            val span = (3f + distance * 24f) * (0.35f + fraction(i + 23))
+            val ripple = sin(f.t * 1.2f + distance * 24f + i * 2.3f) * f.amount
+            val x = fraction(i * 23 + 89) * 1050f + ripple * (8f + distance * 25f) + f.shiftX(.6f + distance)
+            val warm = smooth(1f - abs(x - 710f - f.shiftX(.6f)) / (136f + distance * 148f))
+            val reflected = smooth(1f - abs(x - 382f) / (75f + distance * 275f))
+            val span = (5f + distance * 34f) * (0.35f + fraction(i + 23))
             p.color = mix(f.c1, f.c2, warm)
-            p.alpha = ((21f + warm * 99f) * (1f - distance * 0.8f) * reveal * (0.73f + ripple * 0.27f)).toInt()
+            p.alpha = ((34f + reflected * 64f + warm * 135f) * smooth(distance * 12f) * smooth((1f - distance) * 5f) * (1f - distance * 0.65f) * reveal * (0.73f + ripple * 0.27f)).toInt()
             p.strokeWidth = 1.2f + distance * 1.6f
             canvas.drawLine(x - span, y, x + span, y, p)
         }
@@ -167,7 +174,7 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
     }
 
     private companion object {
-        const val SKY_RATE = 3.4f
+        const val SKY_RATE = 6.8f
         val tracks = Array(286) { index ->
             val distance = index.toFloat() / 285
             val seed = index * 31 + 157

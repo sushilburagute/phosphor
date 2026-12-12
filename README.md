@@ -1,6 +1,6 @@
 # Phosphor
 
-A live wallpaper studio for Android. Choose from 28 animated designs, or give one of your photos a gentle drift. Each wallpaper supports custom palettes with one, two, or three colors.
+A live wallpaper studio for Android. Choose from 21 animated designs, or give one of your photos a gentle drift. Each wallpaper supports custom palettes with one, two, or three colors.
 
 | Browse the collection | Tune the wallpaper | Preview behind icons |
 | :---: | :---: | :---: |

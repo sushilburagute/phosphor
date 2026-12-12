@@ -71,7 +71,7 @@ class EditorJourneyTest {
         val library = SavedLooks(prefs)
         val active = WallpaperSettings(reducedMotion = true)
         store.save(active)
-        library.save(SavedLook("glass", "My prism", active.copy(presetId = "glass-spectrum")), active)
+        library.save(SavedLook("glass", "My prism", active.copy(presetId = "glass-prism")), active)
         library.save(SavedLook("silk", "My satin", active.copy(presetId = "texture-satin")), active)
         compose.setContent { PhosphorApp() }
         open("Saved")

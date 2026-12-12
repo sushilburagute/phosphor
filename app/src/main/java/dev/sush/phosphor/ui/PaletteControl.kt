@@ -67,6 +67,18 @@ internal fun PaletteControl(
                 )
             }
         }
+        val liveHint = when (preset.id) {
+            "orbit-starfall" -> "Meteor trails warm as the glow above the peaks changes."
+            "orbit-exposure" -> "Light shifts between the star trails and their reflections."
+            "orbit-threshold" -> "Waves of color move through the dome and across the ground."
+            "aurora-solstice" -> "The sun changes the color of the rays and mist as it rises."
+            "texture-basalt" -> "Cool and warm light alternate across the rock faces."
+            else -> null
+        }
+        if (liveHint != null && settings.colorCount == 3) {
+            ToggleRow("Live colors", liveHint, settings.liveColors, { onChange(settings.copy(liveColors = it)) },
+                enabled = !settings.reducedMotion && settings.speed > 0f)
+        }
         if (settings.palette == ScenePalette.CUSTOM) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (count in 1..3) {

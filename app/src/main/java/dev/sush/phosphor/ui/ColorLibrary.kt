@@ -37,6 +37,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.pow
 
+// Use ordinary custom slots so these looks remain editable and portable across versions.
+internal val sceneColors = mapOf(
+    "orbit-starfall" to listOf(
+        "Perseids" to listOf(0xFF020816.toInt(), 0xFF4ADCC9.toInt(), 0xFFAC94FF.toInt()),
+        "Blue hour" to listOf(0xFF08051B.toInt(), 0xFF977BFF.toInt(), 0xFFFF947C.toInt()),
+    ),
+    "orbit-exposure" to listOf(
+        "Polar lake" to listOf(0xFF01090D.toInt(), 0xFF59BFDF.toInt(), 0xFF8BFFB1.toInt()),
+        "Copper trails" to listOf(0xFF0B0407.toInt(), 0xFFF29965.toInt(), 0xFFFF4865.toInt()),
+    ),
+    "orbit-threshold" to listOf(
+        "Ultraviolet" to listOf(0xFF030213.toInt(), 0xFF7659FF.toInt(), 0xFF4FE5FF.toInt()),
+        "Laser rose" to listOf(0xFF0A0108.toInt(), 0xFFFF4983.toInt(), 0xFFFFB263.toInt()),
+    ),
+    "aurora-solstice" to listOf(
+        "Winter sun" to listOf(0xFF041020.toInt(), 0xFF629ED3.toInt(), 0xFFFFC994.toInt()),
+        "Apricot haze" to listOf(0xFF150820.toInt(), 0xFFC269A4.toInt(), 0xFFFFAF65.toInt()),
+    ),
+    "texture-basalt" to listOf(
+        "Obsidian" to listOf(0xFF010104.toInt(), 0xFF65718B.toInt(), 0xFFB2C4DD.toInt()),
+        "Malachite" to listOf(0xFF010907.toInt(), 0xFF33D5A8.toInt(), 0xFFDFB571.toInt()),
+        "Volcanic glass" to listOf(0xFF06020D.toInt(), 0xFF7953BF.toInt(), 0xFFFF5429.toInt()),
+    ),
+)
+
 internal fun harmonize(accent: Int, offset: Float): List<Int> {
     val hsv = FloatArray(3)
     Color.colorToHSV(accent, hsv)
@@ -140,6 +165,15 @@ internal fun ColorLibrary(preset: WallpaperPreset, settings: WallpaperSettings, 
         title = { Text("Palette library") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                sceneColors[preset.id]?.let { options ->
+                    Text("For " + preset.name, style = MaterialTheme.typography.titleMedium)
+                    for ((name, colors) in options) {
+                        TextButton(onClick = { useColors(colors) }) {
+                            Swatches(colors, 24.dp)
+                            Text(name, Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
                 Text("Harmonies from your first accent", style = MaterialTheme.typography.titleMedium)
                 for ((name, angle) in listOf("Analogous" to 35f, "Triadic" to 120f, "Complementary" to 180f)) {
                     val colors = harmonize(slots[1], angle)

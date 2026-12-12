@@ -55,28 +55,35 @@ internal class OrbitThreshold(private val orbit: OrbitKit) {
         val p = k.dots
         k.additive(p, f.night)
         val cx = 505f + sin(f.t * 0.18f) * 60f * f.amount
-        val travel = (f.t * 0.14f) % 1f
+        val travel = (f.t * (.12f + .55f * f.amount)) % 1f
+        val yaw = .28f * f.offsetX + .34f * sin(f.t * .34f) * f.amount
+        val pulse = if (f.liveColors) .5f + .5f * sin(f.t * .41f) * f.amount else 0f
         for (ring in 0 until rings) {
             val q = (ring + travel) / rings
-            val size = q.pow(1.25f)
+            val size = q / (1.94f - .94f * q)
             val rx = 150f + size * 1330f
             val ry = h * (0.025f + size * (0.57f + f.composition * 0.45f))
-            val cy = horizon + h * (0.03f + q * 0.09f) + f.shiftY(0.3f + q)
-            val center = cx + f.shiftX(0.3f + q * 1.2f)
+            val cy = horizon + h * (.03f + q * .09f) + f.shiftY(.3f + q)
+            val bank = yaw * (.45f - q * .85f)
+            val center = cx + f.shiftX(0.3f + q * 1.2f) + yaw * q * 420f
             val dots = (32 + rx * f.detail * 0.38f).toInt()
             val start = f.t * (0.08f + q * 0.08f)
             val step = 2f * PI.toFloat() / dots
             val fade = smooth(q * 8f) * smooth((1f - q) * 8f) * (1f - q * 0.48f)
-            val beacon = f.t * 0.72f - q * 6.3f
+            val beacon = f.t * 1.07f - q * 8.4f
+            val wave = smooth(.5f + .5f * cos(q * 12.56f - f.t * 1.18f))
+            val tint = if (f.liveColors) mix(f.c1, f.c2, pulse * wave) else f.c1
             var n = 0
             var hot = 0
             for (d in 0 until dots) {
                 val angle = start + d * step
-                val x = center + cos(angle) * rx
+                val side = cos(angle)
+                val projection = 1f / (1f + yaw * side * q)
+                val x = center + side * rx * projection
                 if (x < -10f || x > 1010f) continue
-                val y = cy + sin(angle) * ry
+                val y = cy + (sin(angle) + side * bank) * ry * projection
                 if (y > horizon + 8f || y < -8f) continue
-                val lit = sin(angle * 2f - beacon) > 0.96f
+                val lit = sin(angle * 2f - beacon) > 0.89f
                 if (lit) {
                     points[1600 + hot * 2] = x
                     points[1600 + hot * 2 + 1] = y
@@ -87,13 +94,13 @@ internal class OrbitThreshold(private val orbit: OrbitKit) {
                     n++
                 }
             }
-            p.strokeWidth = (1.75f + q * 2.5f) * (1.8f - f.detail * 0.8f)
-            p.color = f.c1
-            p.alpha = ((if (f.night) 208f else 126f) * reveal * fade).toInt()
+            p.strokeWidth = (1.9f + q * 3.4f + wave * .85f) * (1.8f - f.detail * 0.8f)
+            p.color = tint
+            p.alpha = ((if (f.night) 236f else 126f) * reveal * fade).toInt()
             canvas.drawPoints(points, 0, n * 2, p)
-            p.color = if (ring % 4 == 0) f.c2 else mix(f.c1, if (f.night) Color.WHITE else f.c2, 0.68f)
+            p.color = mix(tint, Color.WHITE, .64f)
             p.alpha = (220f * reveal * fade).toInt()
-            p.strokeWidth *= 1.35f
+            p.strokeWidth *= 1.54f
             canvas.drawPoints(points, 1600, hot * 2, p)
         }
         canvas.restoreToCount(skyClip)
@@ -111,13 +118,13 @@ internal class OrbitThreshold(private val orbit: OrbitKit) {
     private fun floor(canvas: Canvas, f: Frame, horizon: Float) {
         val p = k.dots
         k.additive(p, f.night)
-        val travel = (f.t * 0.12f) % 1f
-        val rows = 20
+        val travel = (f.t * (.12f + 1.25f * f.amount)) % 1f
+        val rows = 28
         for (row in 0 until rows) {
             val z = (row + travel) / rows
             val y = horizon + z.pow(1.9f) * (f.h - horizon) * 1.05f
             if (y > f.h + 10f) continue
-            val spread = 40f + z * 520f
+            val spread = 40f + z * z * 590f
             var n = 0
             for (col in -14..14) {
                 val x = 500f + col * spread * 0.16f + f.shiftX(1f + 0.4f * z)
@@ -126,7 +133,7 @@ internal class OrbitThreshold(private val orbit: OrbitKit) {
             }
             p.strokeWidth = 1.4f + z * 7.5f
             // Colour follows distance, so crossing a row boundary never swaps the inks.
-            p.color = mix(f.c1, f.c2, smooth(0.5f + 0.5f * sin(z * 31f)))
+            p.color = mix(f.c1, f.c2, smooth(.5f + .5f * sin(z * 16f - if (f.liveColors) f.t * 1.18f else 0f)))
             // Keep the dock area calm: the floor dims as it approaches the viewer.
             p.alpha = ((if (f.night) 174f else 80f) * (1f - z * 0.65f) * smooth(f.reveal) * smooth(z * 14f)).toInt()
             canvas.drawPoints(points, 0, n * 2, p)
