@@ -26,7 +26,27 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <service
+            android:name=".platform.NextLookTile"
+            android:exported="true"
+            android:icon="@drawable/ic_next_look"
+            android:label="@string/next_look"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".platform.NextLookWidget"
+            android:exported="false"
+            android:label="@string/next_look">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/next_look_widget" />
+        </receiver>
         <service
             android:name=".platform.PhosphorWallpaperService"
             android:exported="true"

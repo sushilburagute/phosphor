@@ -37,6 +37,10 @@ On Windows, replace `./gradlew` with `.\gradlew.bat`. Use the unfiltered standar
 
 ## Reports
 
+The renderer compares each procedural scene with a reviewed grid of sampled colors in [artwork-samples.txt](../app/src/test/resources/artwork-samples.txt). Review the full `app/build/reports/phosphor-artwork.png` sheet before accepting intentional changes from `app/build/reports/artwork-samples.txt`. Keep the contrast and motion tests enabled.
+
+For device measurements, run `node tools/benchmark-wallpapers.mjs --list` and then `node tools/benchmark-wallpapers.mjs --serial SERIAL --run` with an authorized phone. Apply each prompted look and keep the launcher visible. Restore your previous wallpaper afterwards. The script reads frame, CPU, thermal and charge counters where available. Device charge includes other apps and display power.
+
 | File or directory | Produced by |
 | --- | --- |
 | `app/build/reports/tests/testDebugUnitTest/index.html` | Unit test task; inspect failures and skips here. |

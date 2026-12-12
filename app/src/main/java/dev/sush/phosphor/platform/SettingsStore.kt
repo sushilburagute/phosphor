@@ -1,5 +1,7 @@
 package dev.sush.phosphor.platform
 
+import dev.sush.phosphor.model.Lighting
+import dev.sush.phosphor.model.Playback
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -109,6 +111,13 @@ class SettingsStore(context: Context) {
         fun decode(json: JSONObject): WallpaperSettings {
             val defaults = WallpaperSettings(presetId = json.optString("presetId", WallpaperCatalog.presets.first().id))
             return defaults.copy(
+                seed = json.optInt("seed", 0),
+                lighting = Lighting.entries.find { it.name == json.optString("lighting") } ?: defaults.lighting,
+                playback = Playback.entries.find { it.name == json.optString("playback") } ?: defaults.playback,
+                weather = json.optBoolean("weather", false),
+                touch = json.optBoolean("touch", false),
+                shadeTop = number(json, "shadeTop", 0f),
+                shadeBottom = number(json, "shadeBottom", 0f),
                 musicReactive = json.optBoolean("musicReactive", defaults.musicReactive),
                 composition = number(json, "composition", defaults.composition),
                 palette = ScenePalette.entries.firstOrNull { it.name == json.optString("palette") } ?: defaults.palette,
@@ -132,6 +141,13 @@ class SettingsStore(context: Context) {
 
         fun encode(settings: WallpaperSettings): JSONObject = JSONObject().apply {
             put("presetId", settings.presetId)
+            put("seed", settings.seed)
+            put("lighting", settings.lighting.name)
+            put("playback", settings.playback.name)
+            put("weather", settings.weather)
+            put("touch", settings.touch)
+            put("shadeTop", bounded(settings.shadeTop, 0f))
+            put("shadeBottom", bounded(settings.shadeBottom, 0f))
             if (settings.musicReactive) put("musicReactive", true)
             put("composition", bounded(settings.composition, 0.5f))
             put("palette", settings.palette.name)

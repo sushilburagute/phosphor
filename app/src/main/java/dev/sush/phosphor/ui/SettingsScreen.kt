@@ -58,7 +58,7 @@ fun SettingsScreen(theme: String, dynamic: Boolean, onTheme: (String) -> Unit, o
         HorizontalDivider()
         Section("Private by design", R.drawable.ic_info) {
             Text(
-                "Every wallpaper is drawn on your phone. Imported images stay on your phone. Settings contacts GitHub to check for app updates.",
+                "Every wallpaper is drawn on your phone. Photos stay private unless you export them. Settings checks GitHub for updates. Optional weather sends the city you choose and its coordinates to Open-Meteo.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(

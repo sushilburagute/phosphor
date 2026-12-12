@@ -22,8 +22,9 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
         val reveal = smooth(f.reveal)
         orbit.stars(canvas, f, 200, 0f, h, 0.2f)
         val cx = 72f + sin(f.t * 0.17f) * 38f * f.amount + f.shiftX(0.7f)
-        val cy = h * 0.554f + f.shiftY(0.6f)
-        val radius = 526f
+        val cy = h * 0.566f + f.shiftY(0.6f)
+        // Keep the lower limb just beneath the cloud deck on tall phones.
+        val radius = (h * 0.287f).coerceIn(438f, 674f)
         val tilt = 31f + 50f * f.composition + sin(f.t * 0.22f) * 7f * f.amount + f.shiftX(1f) * 0.08f
         val flat = 0.78f + cos(f.t * 0.25f) * 0.09f * f.amount + f.shiftY(1f) * 0.0015f
         orbit.trails(canvas, f, cx - 46f, cy - 28f, flat, tilt, 1500, 53, 0.65f, 1470f)
@@ -39,22 +40,30 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
 
         // The burning rim: layered arcs from wide haze to a white-hot core.
         val flare = (0.5f + 0.5f * sin(f.t * 0.45f)) * f.amount * 0.5f
-        val sweep = 171f * (0.2f + reveal * 0.8f)
-        val start = -96f + (171f - sweep) / 2f
+        val sweep = 196f * (0.2f + reveal * 0.8f)
+        val start = -100f + (196f - sweep) / 2f
         k.rect.set(cx - radius, cy - radius, cx + radius, cy + radius)
         val s = k.stroke
         k.additive(s, f.night)
-        val layers = if (f.night) arrayOf(
-            Triple(f.c1, 76f, 32), Triple(f.c1, 35f, 63), Triple(f.c2, 16f, 105), Triple(mix(f.c2, Color.WHITE, 0.55f), 6f, 195), Triple(Color.WHITE, 2.8f, 255),
-        ) else arrayOf(
-            Triple(f.c2, 16f, 50), Triple(f.c2, 5f, 150), Triple(f.c1, 1.6f, 200),
-        )
-        for ((color, width, alphaValue) in layers) {
+        fun rim(color: Int, width: Float, alphaValue: Int) {
             s.color = color
             s.alpha = (alphaValue * (0.6f + reveal * 0.4f) + flare * 60f).toInt().coerceIn(0, 255)
             s.strokeWidth = width * (1f + flare * 0.6f)
             canvas.drawArc(k.rect, start, sweep, false, s)
         }
+        // Cold upper atmosphere, then a hot crescent where the rim meets
+        // the clouds. The broad glows follow the tangent of the limb.
+        rim(f.c1, 96f, 26)
+        rim(f.c1, 41f, 62)
+        val scatter = canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(47f + 7f * sin(f.t * 0.22f) * f.amount)
+        k.glow(canvas, k.glowB, radius - 18f, 0f, 141f, radius * 0.78f, (186 * reveal).toInt(), k.modeFor(f))
+        k.glow(canvas, k.glowB, radius, 0f, 70f, radius * 0.52f, (202 * reveal).toInt(), k.modeFor(f))
+        canvas.restoreToCount(scatter)
+        rim(f.c2, 17f, 95)
+        rim(mix(f.c2, Color.WHITE, 0.55f), 7f, 174)
+        rim(Color.WHITE, 3.2f, 255)
         k.reset(s)
 
         // A small moon crosses in front of the planet and its bright rings.
@@ -72,6 +81,9 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
         val horizon = h * 0.84f
         atmosphere(canvas, f, horizon, reveal, flare)
         clouds(canvas, f, horizon, reveal)
+        // Scatter light over the distant cloud tops before drawing the foreground.
+        k.glow(canvas, k.glowA, 512f, horizon, 1040f, 96f, (120 * reveal).toInt(), k.modeFor(f))
+        k.glow(canvas, k.glowWhite, cx + 135f, horizon, 580f, 39f, (208 * reveal).toInt(), k.modeFor(f))
         ridge(canvas, f)
         k.reset(s)
     }
@@ -127,6 +139,7 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
                 if (x < 0f) x += span
                 x -= 150f
                 val base = y + (fraction(seed + 5) - 0.5f) * size * 0.3f
+                if (x < -size * 2f || x > 1000f + size * 2f) continue
                 for (lobe in 0 until 4) {
                     val ls = seed * 5 + lobe
                     val r = size * (0.3f + fraction(ls + 1) * 0.45f) * (if (lobe == 1 || lobe == 2) 1.15f else 0.8f)

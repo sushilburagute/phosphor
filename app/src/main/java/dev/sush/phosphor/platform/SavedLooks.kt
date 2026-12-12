@@ -17,6 +17,7 @@ internal fun WallpaperSettings.forPreset(preset: WallpaperPreset, importedPath: 
     val path = importedPath.takeIf { preset.kind == WallpaperKind.IMAGE }
     return copy(
         presetId = preset.id,
+        seed = if (presetId == preset.id) seed else 0,
         imagePath = path,
         musicReactive = musicReactive && presetId == preset.id && preset.id == "ascii-echo",
         composition = if (presetId == preset.id) composition else 0.5f,
@@ -72,7 +73,7 @@ internal class SavedLooks(private val preferences: SharedPreferences) {
         load(active).mapNotNullTo(mutableSetOf()) { it.settings.imagePath } +
             setOfNotNull(active.imagePath, preview.imagePath, latest)
 
-    private fun replace(looks: List<SavedLook>) {
+    internal fun replace(looks: List<SavedLook>) {
         val records = JSONArray()
         for (look in looks) {
             records.put(JSONObject().apply {

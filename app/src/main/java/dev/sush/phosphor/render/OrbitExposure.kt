@@ -50,7 +50,10 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
         saved = canvas.save()
         canvas.clipRect(0f, horizon, 1000f, h)
         canvas.scale(1f, -0.34f, cx, horizon)
-        drawRings(canvas, f, cx + f.shiftX(0.24f), cy, flat, -13f, 0.20f, reveal)
+        drawRings(canvas, f, cx + f.shiftX(0.24f), cy, flat, -13f, 0.31f, reveal)
+        // A vertical column of light breaks into increasingly broad ripples.
+        k.glow(canvas, k.glowB, 710f + f.shiftX(0.6f), horizon, 156f, h * 0.17f,
+            (71 * reveal).toInt(), RenderKit.Mode.SCREEN)
         canvas.restoreToCount(saved)
 
         val rise = minOf(h * 0.13f, 190f)
@@ -85,7 +88,8 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
                 stroke.alpha = opacity
                 stroke.strokeWidth = 0.85f + level * 0.36f
                 drawPath(groups[i].tail, stroke)
-                stroke.alpha = opacity / 2
+                stroke.alpha = opacity * 3 / 4
+                stroke.strokeWidth *= 1.3f
                 drawPath(groups[i].head, stroke)
             }
         }
@@ -152,11 +156,11 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
             val y = horizon + 5f + distance * distance * (f.h - horizon)
             val ripple = sin(f.t * 0.38f + i * 2.3f) * f.amount
             val x = fraction(i * 23 + 89) * 1050f + ripple * (3f + distance * 11f) + f.shiftX(0.6f)
-            val warm = smooth(1f - abs(x - 710f) / 290f)
+            val warm = smooth(1f - abs(x - 710f - f.shiftX(0.6f)) / (146f + distance * 168f))
             val span = (3f + distance * 24f) * (0.35f + fraction(i + 23))
             p.color = mix(f.c1, f.c2, warm)
-            p.alpha = ((13f + warm * 51f) * (1f - distance * 0.8f) * reveal * (0.73f + ripple * 0.27f)).toInt()
-            p.strokeWidth = 0.9f + distance
+            p.alpha = ((21f + warm * 99f) * (1f - distance * 0.8f) * reveal * (0.73f + ripple * 0.27f)).toInt()
+            p.strokeWidth = 1.2f + distance * 1.6f
             canvas.drawLine(x - span, y, x + span, y, p)
         }
         k.reset(p)

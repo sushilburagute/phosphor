@@ -66,7 +66,7 @@ internal class GlassSpectrum(private val k: RenderKit) {
             edge(this, left, backLeft, alpha(f.c1, 62), 1.5f)
 
             val white = mix(f.c1, Color.WHITE, 0.84f)
-            val flux = 0.82f + sin(time * 0.78f) * 0.18f * f.amount
+            val flux = 0.90f + sin(time * 0.78f) * 0.10f * f.amount
             beam(this, source, sourceY, entry.x, entry.y, white, flux)
             beam(this, entry.x, entry.y, exit.x, exit.y, mix(f.c1, white, 0.45f), flux)
 
@@ -104,6 +104,11 @@ internal class GlassSpectrum(private val k: RenderKit) {
             }
 
             dispersion(this, f, far, flux, scan)
+            // Scatter at the exit face. Both highlights follow the computed
+            // intersections, so they stay on the crystal as it rotates.
+            k.glow(this, k.glowA, entry.x, entry.y, 61f, 19f, (91 * flux).toInt(), RenderKit.Mode.SCREEN)
+            k.glow(this, k.glowWhite, entry.x, entry.y, 11f, 5f, (219 * flux).toInt(), RenderKit.Mode.SCREEN)
+            k.glow(this, k.glowB, exit.x, exit.y, 67f, 39f, (127 * flux).toInt(), RenderKit.Mode.SCREEN)
             edge(this, tip, left, alpha(white, 183), 2.1f)
             edge(this, left, right, alpha(f.c1, 130), 2.8f)
             edge(this, right, tip, alpha(white, 131), 1.5f)
@@ -125,7 +130,7 @@ internal class GlassSpectrum(private val k: RenderKit) {
         colors[5] = f.c2
         colors[6] = mix(f.c2, 0xFFEF5973.toInt(), 0.72f)
         val bands = 44
-        val spread = 0.54f + f.composition * 0.62f
+        val spread = 0.72f + f.composition * 0.92f
         val slope = 0.13f + 0.12f * scan
         val distance = far - exit.x
         for (i in 0 until bands) {
@@ -135,7 +140,7 @@ internal class GlassSpectrum(private val k: RenderKit) {
             val stop = wavelength.toInt().coerceAtMost(colors.lastIndex - 1)
             val color = mix(colors[stop], colors[stop + 1], wavelength - stop)
             val shoulder = 1f - abs(u + v - 1f)
-            val brightness = (32f + 118f * (1f - (1f - shoulder) * (1f - shoulder))) * flux
+            val brightness = (54f + 145f * (1f - (1f - shoulder) * (1f - shoulder))) * flux
             k.fill.color = alpha(color, brightness.toInt())
             val path = k.path
             path.rewind()

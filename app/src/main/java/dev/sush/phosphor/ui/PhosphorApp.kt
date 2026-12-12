@@ -1,5 +1,6 @@
 package dev.sush.phosphor.ui
 
+import dev.sush.phosphor.LaunchDestination
 import android.app.Activity
 import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
@@ -80,7 +81,7 @@ private enum class Page(val label: String, val icon: Int) {
 }
 
 @Composable
-fun PhosphorApp() {
+fun PhosphorApp(destination: LaunchDestination = LaunchDestination.EXPLORE) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("phosphor_ui", Context.MODE_PRIVATE) }
     val store = remember { SettingsStore(context) }
@@ -121,7 +122,12 @@ fun PhosphorApp() {
     val snackbar = remember { SnackbarHostState() }
 
     fun message(text: String) { scope.launch { snackbar.showSnackbar(text) } }
+    var swiping by rememberSaveable { mutableStateOf(false) }
+    var recent by remember { mutableStateOf(prefs.getString("recent", "").orEmpty().split(",").filter { it.isNotEmpty() }) }
     fun edit(entry: GalleryWallpaper) {
+        swiping = false
+        recent = (listOf(entry.preset.id) + recent).distinct().take(8)
+        prefs.edit().putString("recent", recent.joinToString(",")).apply()
         draft = entry.settings
         store.savePreview(draft)
         selectedId = entry.preset.id
@@ -189,16 +195,15 @@ fun PhosphorApp() {
             finally { busy = false }
         }
     }
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
-        if (uri != null) {
-            val snapshot = draft
-            scope.launch {
-                busy = true
-                try {
-                    withContext(Dispatchers.IO) { exportFrame(context, uri, snapshot) }
-                    message("Still image saved")
-                } catch (_: Exception) { message("The image couldn’t be saved there. Try another folder.") }
-                finally { busy = false }
+    var handledShortcut by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(destination) {
+        if (!handledShortcut) {
+            handledShortcut = true
+            when (destination) {
+                LaunchDestination.EXPLORE -> Unit
+                LaunchDestination.CURRENT -> edit(GalleryWallpaper(WallpaperCatalog.find(active.presetId), active, null))
+                LaunchDestination.SAVED -> page = Page.Saved
+                LaunchDestination.IMPORT -> importLauncher.launch(arrayOf("image/*"))
             }
         }
     }
@@ -253,7 +258,7 @@ fun PhosphorApp() {
                                 val shown = WallpaperCatalog.presets.firstOrNull { it.id == target }
                                 when {
                                     shown != null -> Editor(
-                                        shown, draft, uncertainApply,
+                                        shown, if (shown.id == draft.presetId) draft else active.forPreset(shown, importedPath), uncertainApply,
                                         title = looks.firstOrNull { it.id == editedLookId }?.name ?: shown.name,
                                         onBack = { selectedId = null; uncertainApply = false },
                                         onSaveLook = {
@@ -272,7 +277,13 @@ fun PhosphorApp() {
                                             }
                                         },
                                         onConfirm = { store.save(draft); active = store.load(); uncertainApply = false; message("Wallpaper settings saved") },
-                                        onExport = { exportLauncher.launch("phosphor-${shown.id}.png") },
+                                        expandedOnEntry = swiping,
+                                        onSwipe = if (editedLookId != null) null else { direction ->
+                                            val list = galleryWallpapers(false, looks, active, importedPath)
+                                            val index = list.indexOfFirst { it.preset.id == shown.id }
+                                            edit(list[Math.floorMod(index + direction, list.size)])
+                                            swiping = true
+                                        },
                                         onPaletteHelp = { showPaletteHelp = true },
                                     )
                                     target == Page.Settings.name -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -292,9 +303,16 @@ fun PhosphorApp() {
                                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                                             Gallery(
                                                 saved, category, available, looks,
-                                                liveSettings = active.takeIf { live },
+                                                liveSettings = active.takeIf { live }, recent = recent,
                                                 onCategory = { if (saved) savedCategory = it else exploreCategory = it }, onSelect = ::edit, onFavorite = ::favorite,
                                                 onImport = { importLauncher.launch(arrayOf("image/*")) },
+                                                onRestore = { items, palettes ->
+                                                    looks = items + library.load(store.load())
+                                                    library.replace(looks)
+                                                    val merged = decodePaletteLibrary(prefs.getString("palette_library", "").orEmpty() + ";" + palettes)
+                                                    prefs.edit().putString("palette_library", merged.joinToString(";") { it.joinToString(",") }).apply()
+                                                    savedCategory = "All"
+                                                },
                                                 onRotation = { showRotation = true },
                                                 onExplore = { page = Page.Explore; exploreCategory = "All" },
                                             )

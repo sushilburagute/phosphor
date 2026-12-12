@@ -115,6 +115,7 @@ internal open class PreviewView(context: Context) : View(context) {
         }
         this.preset = preset
         if (this.settings != settings) {
+            renderer.effects.weatherCode = if (settings.weather) dev.sush.phosphor.platform.Weather.cached(context) else null
             stillSettings = settings.copy(reducedMotion = true)
             playingSettings = settings.copy(speed = 1f)
         }
@@ -123,6 +124,16 @@ internal open class PreviewView(context: Context) : View(context) {
         this.playing = playing
         updateObservers()
         if (changed) wakeFrame()
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (settings.touch && playing && !settings.reducedMotion && !profile.energySaving &&
+            ValueAnimator.areAnimatorsEnabled() && width > 0 && height > 0 &&
+            event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            renderer.effects.ripple(event.x / width, event.y / height, SystemClock.uptimeMillis())
+            frames.request(profile.fps)
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -149,7 +160,7 @@ internal open class PreviewView(context: Context) : View(context) {
             reveal = reveal,
             tiltX = drawnTiltX, tiltY = drawnTiltY,
         )
-        if (animate && (settings.speed > 0f || reveal < 1f)) {
+        if (animate && (settings.speed > 0f || reveal < 1f || renderer.effects.moving(now))) {
             frames.request(profile.fps)
         }
     }

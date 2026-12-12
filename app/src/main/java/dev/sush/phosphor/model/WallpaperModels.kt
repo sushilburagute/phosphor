@@ -20,6 +20,9 @@ enum class ScenePalette(val label: String, val colors: List<Int>? = null) {
     CUSTOM("Custom"),
 }
 
+enum class Lighting { ORIGINAL, DAYLIGHT, SYSTEM }
+enum class Playback { CONTINUOUS, SETTLE, UNLOCK }
+
 data class WallpaperSettings(
     val presetId: String = "orbit-exposure",
     val speed: Float = 0.5f,
@@ -40,6 +43,13 @@ data class WallpaperSettings(
     val musicReactive: Boolean = false,
     val customColors: List<Int> = WallpaperCatalog.find(presetId).colors,
     val customColorCount: Int = 3,
+    val seed: Int = 0,
+    val lighting: Lighting = Lighting.ORIGINAL,
+    val playback: Playback = Playback.CONTINUOUS,
+    val touch: Boolean = false,
+    val weather: Boolean = false,
+    val shadeTop: Float = 0f,
+    val shadeBottom: Float = 0f,
 ) {
     val colorCount: Int = if (palette == ScenePalette.CUSTOM && customColors.size == 3 &&
         customColorCount in 1..3) customColorCount else 3
@@ -173,6 +183,56 @@ object WallpaperCatalog {
             "texture-pixel-weave", "Pixel spacing", "Pixel weave",
             "Two folded bands of square pixels catch the light. A few glints slip from one cell to the next.",
             WallpaperKind.TEXTURE, listOf(0xFF030405.toInt(), 0xFF92979C.toInt(), 0xFFE6E6E1.toInt()),
+        ),
+        WallpaperPreset(
+            "orbit-lens", "Disk angle", "Lensed light",
+            "The far edge of a hot disk bends up and over the shadow of a black hole.",
+            WallpaperKind.ORBIT, listOf(0xFF010309.toInt(), 0xFF568BFF.toInt(), 0xFFFF883E.toInt()),
+        ),
+        WallpaperPreset(
+            "texture-topography", "Contour spacing", "Topography",
+            "Fine survey lines trace two shifting ridges and the narrow pass between them.",
+            WallpaperKind.TEXTURE, listOf(0xFF020C11.toInt(), 0xFF61E2CA.toInt(), 0xFFFCC793.toInt()),
+        ),
+        WallpaperPreset(
+            "gradient-silk", "Twist", "Silk",
+            "Two translucent lengths of sea green silk twist through a shaft of light.",
+            WallpaperKind.GRADIENT, listOf(0xFF021118.toInt(), 0xFF60F3D2.toInt(), 0xFF6590EA.toInt()),
+        ),
+        WallpaperPreset(
+            "abstract-bloom", "Bell size", "Bioluminescence",
+            "Jellies pulse in the dark, trailing threads of blue and violet light.",
+            WallpaperKind.ABSTRACT, listOf(0xFF01061A.toInt(), 0xFF38E7FF.toInt(), 0xFFB16AFF.toInt()),
+        ),
+        WallpaperPreset(
+            "orbit-eclipse", "Moon size", "Eclipse",
+            "Sunlight slips around the moon and scatters into fine rays along the rim.",
+            WallpaperKind.ORBIT, listOf(0xFF020207.toInt(), 0xFF957AE7.toInt(), 0xFFFFBA73.toInt()),
+        ),
+        WallpaperPreset(
+            "glass-caustics", "Ripple size", "Caustics",
+            "Sunlight breaks into a net of moving reflections on the sea floor.",
+            WallpaperKind.GLASS, listOf(0xFF020D19.toInt(), 0xFF4BCFC8.toInt(), 0xFF366CED.toInt()),
+        ),
+        WallpaperPreset(
+            "abstract-ferrofluid", "Magnetic pull", "Ferrofluid",
+            "A polished drop of magnetic ink stretches into peaks under a moving light.",
+            WallpaperKind.ABSTRACT, listOf(0xFF050409.toInt(), 0xFFA6BDE9.toInt(), 0xFFF28567.toInt()),
+        ),
+        WallpaperPreset(
+            "orbit-starfall", "Meteor angle", "Starfall",
+            "Meteors cross a river of starlight above a jagged mountain skyline.",
+            WallpaperKind.ORBIT, listOf(0xFF010417.toInt(), 0xFF7296FF.toInt(), 0xFFFFB88B.toInt()),
+        ),
+        WallpaperPreset(
+            "texture-halftone", "Dot spacing", "Halftone",
+            "Two inks overlap on black paper. Each dot swells with the passing wave.",
+            WallpaperKind.TEXTURE, listOf(0xFF090412.toInt(), 0xFFFF5574.toInt(), 0xFF9582FF.toInt()),
+        ),
+        WallpaperPreset(
+            "gradient-leak", "Film exposure", "Light leak",
+            "Red light spills past the edge of a film frame and leaves a soft apricot burn.",
+            WallpaperKind.GRADIENT, listOf(0xFF110515.toInt(), 0xFFFF392F.toInt(), 0xFFFFBD75.toInt()),
         ),
         WallpaperPreset(
             "image-custom", "Floating lights", "Your own frame", "Bring a photo to life with gentle drift and floating light.",

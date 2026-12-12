@@ -6,7 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,11 +27,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,17 +40,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,12 +75,26 @@ fun Editor(
     onChange: (WallpaperSettings) -> Unit,
     onApply: () -> Unit,
     onConfirm: () -> Unit,
-    onExport: () -> Unit,
     onPaletteHelp: () -> Unit,
+    onSwipe: ((Int) -> Unit)? = null,
+    expandedOnEntry: Boolean = false,
 ) {
-    var homeScreen by rememberSaveable { mutableStateOf(false) }
+    var overlay by rememberSaveable { mutableStateOf(Overlay.NONE) }
     var replay by rememberSaveable { mutableIntStateOf(0) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(expandedOnEntry) }
+    val history = remember(preset.id) { EditHistory(settings) }
+    var pendingSwipe by remember { mutableIntStateOf(0) }
+    val change: (WallpaperSettings) -> Unit = {
+        history.record(settings, it)
+        onChange(it)
+    }
+    if (pendingSwipe != 0) AlertDialog(
+        onDismissRequest = { pendingSwipe = 0 },
+        title = { Text("Leave this design?") },
+        text = { Text("Changes since you opened it will only be kept if you saved a look or applied them.") },
+        dismissButton = { TextButton(onClick = { pendingSwipe = 0 }) { Text("Stay") } },
+        confirmButton = { TextButton(onClick = { onSwipe?.invoke(pendingSwipe); pendingSwipe = 0 }) { Text("Continue") } },
+    )
     fun back() { if (expanded) expanded = false else onBack() }
     BackHandler(expanded) { expanded = false }
 
@@ -94,13 +113,18 @@ fun Editor(
                 else -> minOf(260.dp, maxHeight * if (LocalDensity.current.fontScale > 1.4f) 0.26f else 0.36f)
             }
             val stage: @Composable (Modifier) -> Unit = { modifier ->
-                Stage(preset, settings, homeScreen, replay, plateHeight, modifier,
-                    onHomeScreen = { homeScreen = it }, onReplay = { replay++ },
+                Stage(preset, settings, overlay, replay, plateHeight, modifier,
+                    history = history, onUndo = { onChange(history.undo(settings)) },
+                    onRedo = { onChange(history.redo(settings)) },
+                    onSwipe = if (!expanded && !wide || onSwipe == null) null else { direction ->
+                        if (settings == history.original) onSwipe(direction) else pendingSwipe = direction
+                    },
+                    onOverlay = { overlay = if (overlay == it) Overlay.NONE else it }, onReplay = { replay++ },
                     expanded = expanded, onExpand = if (wide) null else ({ expanded = !expanded }))
             }
             val controls: @Composable (Modifier) -> Unit = { modifier ->
-                Controls(preset, settings, uncertainApply, onChange,
-                    onConfirm, onExport, onPaletteHelp, modifier)
+                Controls(preset, settings, uncertainApply, change,
+                    onConfirm, onPaletteHelp, modifier.groupEdits(history))
             }
             if (wide) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
@@ -128,31 +152,89 @@ fun Editor(
     }
 }
 
+private enum class Overlay { NONE, HOME, LOCK }
+
 /** The preview stays visible while the settings below it scroll. */
 @Composable
 private fun Stage(
-    preset: WallpaperPreset, settings: WallpaperSettings, homeScreen: Boolean, replay: Int,
-    plateHeight: Dp, modifier: Modifier, onHomeScreen: (Boolean) -> Unit, onReplay: () -> Unit,
+    preset: WallpaperPreset, settings: WallpaperSettings, overlay: Overlay, replay: Int,
+    plateHeight: Dp, modifier: Modifier, onOverlay: (Overlay) -> Unit, onReplay: () -> Unit,
+    history: EditHistory, onUndo: () -> Unit, onRedo: () -> Unit, onSwipe: ((Int) -> Unit)?,
     expanded: Boolean, onExpand: (() -> Unit)?,
 ) {
     val sizeAction = if (expanded) "Back to tuning" else "Expand preview"
+    val swipe by rememberUpdatedState(onSwipe)
+    val expand by rememberUpdatedState(onExpand)
+    var comparing by remember { mutableStateOf(false) }
+    val homeScreen = overlay == Overlay.HOME
+    val lockScreen = overlay == Overlay.LOCK
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Box(
-            Modifier.height(plateHeight).aspectRatio(PLATE_RATIO, matchHeightConstraintsFirst = true)
-                .clip(MaterialTheme.shapes.large).then(
-                    if (onExpand == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = sizeAction, onClick = onExpand)
-                ),
-        ) {
-            WallpaperPreview(preset, settings, Modifier.fillMaxSize(), animate = true, replayReveal = replay)
-            androidx.compose.animation.AnimatedVisibility(visible = homeScreen, enter = fadeIn(tween(if (settings.reducedMotion) 0 else Motion.CALM)), exit = fadeOut(tween(if (settings.reducedMotion) 0 else Motion.QUICK))) {
-                HomeScreenOverlay()
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.height(plateHeight).aspectRatio(PLATE_RATIO, matchHeightConstraintsFirst = true)
+                    .clip(MaterialTheme.shapes.large)
+                    .semantics {
+                        contentDescription = preset.name + " preview"
+                        if (onExpand != null) onClick(sizeAction) { onExpand(); true }
+                        customActions = buildList {
+                            if (onSwipe != null) {
+                                add(CustomAccessibilityAction("Next wallpaper") { onSwipe(1); true })
+                                add(CustomAccessibilityAction("Previous wallpaper") { onSwipe(-1); true })
+                            }
+                            add(CustomAccessibilityAction(if (comparing) "Show edits" else "Show original") {
+                                comparing = !comparing
+                                true
+                            })
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { expand?.invoke() },
+                            onLongPress = { comparing = true },
+                            onPress = { try { tryAwaitRelease() } finally { comparing = false } },
+                        )
+                    }
+                    .pointerInput(onSwipe != null) {
+                        if (swipe != null) {
+                            var delta = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { delta = 0f },
+                                onDragEnd = {
+                                    if (kotlin.math.abs(delta) >= 40.dp.toPx()) swipe?.invoke(if (delta < 0) 1 else -1)
+                                },
+                            ) { _, distance -> delta += distance }
+                        }
+                    },
+            ) {
+                WallpaperPreview(preset, if (comparing) history.original else settings, Modifier.fillMaxSize(), animate = true, replayReveal = replay)
+                androidx.compose.animation.AnimatedVisibility(visible = homeScreen, enter = fadeIn(tween(if (settings.reducedMotion) 0 else Motion.CALM)), exit = fadeOut(tween(if (settings.reducedMotion) 0 else Motion.QUICK))) {
+                    HomeScreenOverlay()
+                }
+                androidx.compose.animation.AnimatedVisibility(visible = lockScreen, enter = fadeIn(tween(if (settings.reducedMotion) 0 else Motion.CALM)), exit = fadeOut(tween(if (settings.reducedMotion) 0 else Motion.QUICK))) {
+                    LockScreenOverlay()
+                }
+                if (comparing) Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), shape = MaterialTheme.shapes.small) {
+                    Text("Before", Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            if (!expanded && (history.canUndo || history.canRedo)) {
+                IconButton(onClick = onUndo, enabled = history.canUndo, modifier = Modifier.align(Alignment.CenterStart)) {
+                    Glyph(R.drawable.ic_undo, "Undo")
+                }
+                IconButton(onClick = onRedo, enabled = history.canRedo, modifier = Modifier.align(Alignment.CenterEnd)) {
+                    Glyph(R.drawable.ic_redo, "Redo")
+                }
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             FilledTonalIconToggleButton(
-                checked = homeScreen, onCheckedChange = onHomeScreen,
+                checked = homeScreen, onCheckedChange = { onOverlay(Overlay.HOME) },
                 modifier = Modifier.semantics { contentDescription = if (homeScreen) "Hide home screen preview" else "Show home screen preview" },
             ) { Glyph(R.drawable.ic_home_screen, null) }
+            FilledTonalIconToggleButton(
+                checked = lockScreen, onCheckedChange = { onOverlay(Overlay.LOCK) },
+                modifier = Modifier.semantics { contentDescription = if (lockScreen) "Hide lock screen preview" else "Show lock screen preview" },
+            ) { Glyph(R.drawable.ic_lock_preview, null) }
             IconButton(
                 onClick = onReplay, enabled = settings.wakeReveal && !settings.reducedMotion,
                 modifier = Modifier.semantics { contentDescription = "Replay the wake animation" },
@@ -166,7 +248,7 @@ private fun Stage(
 private fun Controls(
     preset: WallpaperPreset, settings: WallpaperSettings, uncertainApply: Boolean,
     onChange: (WallpaperSettings) -> Unit, onConfirm: () -> Unit,
-    onExport: () -> Unit, onPaletteHelp: () -> Unit, modifier: Modifier,
+    onPaletteHelp: () -> Unit, modifier: Modifier,
 ) {
     val context = LocalContext.current
     val hasTiltSensor = remember(context) {
@@ -185,6 +267,8 @@ private fun Controls(
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(preset.description, style = MaterialTheme.typography.bodyLarge)
+            Text("Hold the preview to compare. Double-tap a slider label to reset it.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Swatches(settings.selectedColors(preset), 18.dp)
                 TextButton(onClick = onPaletteHelp) { Text("Match your phone’s colors") }
@@ -198,13 +282,15 @@ private fun Controls(
         Section("Wallpaper appearance", R.drawable.ic_moon) {
             SliderRow(preset.controlLabel, settings.composition) { onChange(settings.copy(composition = it)) }
             PaletteControl(preset, settings, onChange)
-            SliderRow("Calm the artwork", settings.darken, "Darkens the wallpaper so icons and widgets stand out.") { onChange(settings.copy(darken = it)) }
+            SliderRow("Calm the artwork", settings.darken, "Darkens the wallpaper so icons and widgets stand out.", defaultValue = 0f) { onChange(settings.copy(darken = it)) }
         }
+
+        StudioControls(settings, onChange)
 
         Section("Motion", R.drawable.ic_motion) {
             if (preset.id == "ascii-echo") MusicResponseControl(settings.musicReactive) { onChange(settings.copy(musicReactive = it)) }
             SliderRow("Speed", settings.speed, enabled = !settings.reducedMotion) { onChange(settings.copy(speed = it)) }
-            SliderRow("Intensity", settings.intensity, "How far the artwork moves and how much detail it shows.") { onChange(settings.copy(intensity = it)) }
+            SliderRow("Intensity", settings.intensity, "How far the artwork moves and how much detail it shows.", defaultValue = .6f) { onChange(settings.copy(intensity = it)) }
             ToggleRow("Home-screen parallax", "Nearby layers drift farther and ease into place as you swipe between pages.", settings.parallax, { onChange(settings.copy(parallax = it)) }, !settings.reducedMotion)
             ToggleRow(
                 "Tilt parallax",
@@ -227,10 +313,7 @@ private fun Controls(
             ToggleRow("Save battery when low", "Below 20% and unplugged, motion slows to 15 fps. At 5%, it holds still. Battery Saver is always respected.", settings.lowBatteryMode, { onChange(settings.copy(lowBatteryMode = it)) })
         }
 
-        OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Glyph(R.drawable.ic_export, null, Modifier.size(20.dp))
-            Text("Save a still image", modifier = Modifier.padding(start = 10.dp))
-        }
+        ExportControl(settings)
         AppAttribution(Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(4.dp))
     }

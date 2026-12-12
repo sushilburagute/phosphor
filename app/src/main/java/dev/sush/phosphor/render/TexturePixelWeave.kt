@@ -29,8 +29,8 @@ internal class TexturePixelWeave {
             if (points.count == 0) continue
             val light = (i % LEVELS + 1f) / LEVELS
             val accent = if (i < LEVELS) f.c1 else f.c2
-            ink.color = mix(f.c0, accent, 0.04f + light * 0.74f)
-            ink.strokeWidth = pitch * (0.18f + 0.47f * light)
+            ink.color = mix(f.c0, accent, 0.04f + light * 0.86f)
+            ink.strokeWidth = pitch * (0.20f + 0.51f * light)
             canvas.drawPoints(points.xy, 0, points.count, ink)
         }
 
@@ -74,7 +74,7 @@ internal class TexturePixelWeave {
                 if (light < 0.025f) continue
                 val seed = row * 14327 + col * 571
                 // A fine alternating diagonal leaves a visible weave in the lighter part of each fold.
-                val thread = if ((col - row) and 3 == 0) 0.78f else 1f
+                val thread = if ((col - row) and 3 == 0) 0.67f else 1f
                 val level = (light * thread * (0.92f + 0.08f * fraction(seed)) * LEVELS).toInt()
                     .coerceIn(0, LEVELS - 1)
                 bands[(if (upper >= lower) 0 else LEVELS) + level].add(x, y)

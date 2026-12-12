@@ -123,11 +123,14 @@ internal class GlassScene(private val k: RenderKit) : GradientField.Source {
             // A violet fold crosses one continuous wash of apricot light.
             val fold = (sy - sx * 0.69f - f.h * 0.34f + sin(sx * 0.004f + t * 0.32f) * 105f) / 255f
             val crease = exp(-fold * fold)
-            val edge = fold - 1.03f
+            val edge = fold - 0.94f
             val warm = exp(-edge * edge * 0.45f)
-            w1 = (lamp * 0.76f + warm * 1.05f) * base * (1f - crease * 0.77f)
-            w2 = (crease * 0.93f + (1f - warm) * 0.36f) * base
-            hot = warm * lamp * base * 0.68f
+            // A dark violet valley with a narrow peach crest. The steeper
+            // transition lets adjacent ribs pick up visibly different colours.
+            val crest = warm * warm * warm * warm
+            w1 = (lamp * 0.68f + warm * 0.95f + crest * 0.52f) * base * (1f - crease * 0.92f)
+            w2 = (crease * 1.20f + (1f - warm) * 0.26f) * base
+            hot = crest * lamp * base * 0.84f
         }
         val brightness = when {
             !f.night -> 0.9f
@@ -187,9 +190,9 @@ internal class GlassScene(private val k: RenderKit) : GradientField.Source {
             val cx = x + width / 2f
             // Each flute sweeps a slightly different slice of the lamp as it passes behind the pane.
             val sweep = sin(t * 0.66f + index * 0.43f) * a
-            val shift = (cx - 500f) * 0.13f + sin(index * 1.7f) * 16f + sweep * 26f
-            val shear = 0.10f * sin(index * 0.9f + t * 0.38f)
-            val scale = 0.32f + sweep * 0.055f
+            val shift = (cx - 500f) * 0.13f + sin(index * 1.7f) * 9f + sweep * 27f
+            val shear = 0.16f * sin(index * 0.9f + t * 0.38f)
+            val scale = 0.19f + sweep * 0.038f
             val spread = 0.032f + sweep * 0.009f
             val saved = canvas.save()
             canvas.clipRect(x, 0f, x + width + 0.5f, h)

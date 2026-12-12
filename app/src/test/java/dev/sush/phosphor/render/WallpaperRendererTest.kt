@@ -54,6 +54,41 @@ class WallpaperRendererTest {
         sheet.recycle()
     }
 
+    // Average a 6x6 lattice in each 30px cell. Allow minor Skia differences across hosts.
+    @Test fun sceneColorAndCompositionStayCloseToReviewedArtwork() {
+        val expected = requireNotNull(javaClass.getResourceAsStream("/artwork-samples.txt"))
+            .bufferedReader().useLines { lines -> lines.associate { it.substringBefore(' ') to it.substringAfter(' ') } }
+        val actual = mutableListOf<String>()
+        val failures = mutableListOf<String>()
+        for (preset in WallpaperCatalog.presets.filter { it.kind != WallpaperKind.IMAGE }) {
+            val image = render(preset)
+            val cells = buildList {
+                for (y in 0 until HEIGHT step 30) for (x in 0 until WIDTH step 30) {
+                    var r = 0
+                    var g = 0
+                    var b = 0
+                    for (dy in 2 until 30 step 5) for (dx in 2 until 30 step 5) {
+                        val pixel = image.getPixel(x + dx, y + dy)
+                        r += Color.red(pixel)
+                        g += Color.green(pixel)
+                        b += Color.blue(pixel)
+                    }
+                    add((r / 36 shl 16) or (g / 36 shl 8) or (b / 36))
+                }
+            }
+            image.recycle()
+            actual += preset.id + " " + cells.joinToString(" ") { it.toString(16).padStart(6, '0') }
+            val baseline = expected[preset.id]?.split(' ')?.map { it.toInt(16) }.orEmpty()
+            val errors = cells.zip(baseline) { a, b ->
+                (abs(Color.red(a) - Color.red(b)) + abs(Color.green(a) - Color.green(b)) +
+                    abs(Color.blue(a) - Color.blue(b))) / 3f
+            }
+            if (errors.size != cells.size || errors.average() > 3 || errors.any { it > 32 }) failures += preset.id
+        }
+        File("build/reports/artwork-samples.txt").apply { parentFile?.mkdirs(); writeText(actual.joinToString("\n") + "\n") }
+        assertTrue("Review changed artwork: " + failures, failures.isEmpty())
+    }
+
     /**
      * The wallpaper asks the launcher for white labels.
      * Score every label slot of a typical 4x4 grid, plus the clock and dock zones, by the share
@@ -190,7 +225,12 @@ class WallpaperRendererTest {
     @Test
     fun variantsHaveDifferentCompositionsEvenWithMatchingColors() {
         for ((firstId, secondId) in listOf("aurora-veil" to "aurora-solstice", "gradient-daybreak" to "gradient-tide",
-                "ascii-signal" to "ascii-echo", "glass-prism" to "glass-spectrum", "texture-basalt" to "texture-satin")) {
+                "ascii-signal" to "ascii-echo", "glass-prism" to "glass-spectrum", "texture-basalt" to "texture-satin",
+                "orbit-lens" to "abstract-ribbon", "orbit-eclipse" to "orbit-first-light",
+                "orbit-starfall" to "orbit-exposure", "texture-topography" to "texture-pixel-weave",
+                "texture-halftone" to "gradient-daybreak", "gradient-silk" to "texture-satin",
+                "gradient-leak" to "glass-prism", "abstract-ferrofluid" to "abstract-orbit",
+                "glass-caustics" to "gradient-tide", "abstract-bloom" to "glass-caustics")) {
             val firstPreset = WallpaperCatalog.find(firstId)
             val secondPreset = WallpaperCatalog.find(secondId).copy(colors = firstPreset.colors)
             val first = render(firstPreset)

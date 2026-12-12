@@ -35,6 +35,7 @@ import kotlin.math.sin
  * ground color in those zones; the renderer tests measure label contrast for every preset.
  */
 class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
+    internal val effects = StudioEffects()
     private val kit = RenderKit()
     private val frame = Frame()
     private val halftone = Halftone()
@@ -46,6 +47,9 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
     private val spectrum = GlassSpectrum(kit)
     private val abstract = AbstractScene(kit)
     private val texture = TextureScene(kit, halftone)
+    private val sky = NightSky(kit)
+    private val sea = Underwater(kit)
+    private val material = MaterialStudies(kit)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val rect = RectF()
@@ -93,6 +97,11 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         f.composition = if (settings.composition.isFinite()) settings.composition.coerceIn(0f, 1f) - 0.5f else 0f
         f.amount = finiteUnit(settings.intensity)
         f.t = if (still) 0f else timeSeconds.takeIf { it.isFinite() }?.times(finiteUnit(settings.speed) * 1.35f) ?: 0f
+        if (settings.seed != 0 && preset.kind != WallpaperKind.IMAGE) {
+            val variation = hash(settings.seed)
+            f.t += (variation and 1023) * .069f
+            f.composition = (f.composition * .65f + ((variation ushr 10 and 1023) / 1023f - .5f) * .7f)
+        }
         f.reveal = if (still || !settings.wakeReveal) 1f else finiteUnit(reveal)
         val awake = if (still || !settings.unlockAnimation) 1f else finiteUnit(unlockReveal)
         // Size determines the default density. Only a live engine adapts it under load.
@@ -141,15 +150,32 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         val artworkSave = canvas.save()
         val zoom = 1f + (1f - awake) * 0.055f
         canvas.scale(zoom, zoom, 500f, h * 0.5f)
-        when (preset.kind) {
-            WallpaperKind.ORBIT -> orbit.draw(canvas, f, preset.id)
-            WallpaperKind.AURORA -> aurora.draw(canvas, f, preset.id == "aurora-solstice")
-            WallpaperKind.ASCII -> ascii.draw(canvas, f, terminal = preset.id == "ascii-echo")
-            WallpaperKind.GRADIENT -> gradient.draw(canvas, f, preset.id == "gradient-tide")
-            WallpaperKind.GLASS -> if (preset.id == "glass-spectrum") spectrum.draw(canvas, f) else glass.draw(canvas, f, lenses = false)
-            WallpaperKind.ABSTRACT -> abstract.draw(canvas, f, preset.id == "abstract-orbit")
-            WallpaperKind.TEXTURE -> texture.draw(canvas, f, preset.id)
-            WallpaperKind.IMAGE -> drawImage(canvas, f, settings)
+        if (settings.seed != 0 && preset.kind != WallpaperKind.IMAGE) {
+            val v = hash(settings.seed)
+            val scale = 1.03f + (v ushr 20 and 255) * .0007f
+            canvas.scale(if (v and (1 shl 28) == 0) scale else -scale, scale, 500f, h * .5f)
+        }
+        when (preset.id) {
+            "orbit-lens" -> sky.lens(canvas, f)
+            "orbit-eclipse" -> sky.eclipse(canvas, f)
+            "orbit-starfall" -> sky.starfall(canvas, f)
+            "glass-caustics" -> sea.caustics(canvas, f)
+            "abstract-bloom" -> sea.jellies(canvas, f)
+            "texture-topography" -> material.topography(canvas, f)
+            "texture-halftone" -> material.halftone(canvas, f)
+            "gradient-silk" -> material.silk(canvas, f)
+            "gradient-leak" -> material.film(canvas, f)
+            "abstract-ferrofluid" -> material.ferrofluid(canvas, f)
+            else -> when (preset.kind) {
+                WallpaperKind.ORBIT -> orbit.draw(canvas, f, preset.id)
+                WallpaperKind.AURORA -> aurora.draw(canvas, f, preset.id == "aurora-solstice")
+                WallpaperKind.ASCII -> ascii.draw(canvas, f, terminal = preset.id == "ascii-echo")
+                WallpaperKind.GRADIENT -> gradient.draw(canvas, f, preset.id == "gradient-tide")
+                WallpaperKind.GLASS -> if (preset.id == "glass-spectrum") spectrum.draw(canvas, f) else glass.draw(canvas, f, lenses = false)
+                WallpaperKind.ABSTRACT -> abstract.draw(canvas, f, preset.id == "abstract-orbit")
+                WallpaperKind.TEXTURE -> texture.draw(canvas, f, preset.id)
+                WallpaperKind.IMAGE -> drawImage(canvas, f, settings)
+            }
         }
         canvas.restoreToCount(artworkSave)
 
@@ -158,6 +184,7 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
             drawNoise(canvas, h, 15, heavy = preset.id == "texture-satin")
         }
         if (useTones) canvas.restoreToCount(toneSave)
+        effects.draw(canvas, h, settings, f.c1, f.t)
         // "Calm" darkens the artwork to give launcher labels more contrast.
         paint.shader = null
         paint.color = Color.BLACK
@@ -341,6 +368,7 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         noise = null
         noiseShader = null
         halftone.release()
+        material.release()
         texture.release()
         orbit.release()
         aurora.release()

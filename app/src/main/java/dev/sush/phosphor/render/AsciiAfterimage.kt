@@ -56,7 +56,7 @@ internal class AsciiAfterimage(private val k: RenderKit, private val glyphs: Asc
             // The newest scan evolves live. Once it recedes, retain its shape at the time it was recorded.
             val tau = t - (m - 1f).coerceAtLeast(0f) / rate
             // Newest line fades in at the front; old ones dim as they rise. Reveal lights them in order.
-            val bright = smooth((m + 0.2f) * 3f) * (1f - age * 0.85f) * smooth(reveal * 1.6f - age * 0.6f)
+            val bright = smooth((m + 0.2f) * 3f) * (1f - age * 0.75f) * smooth(reveal * 1.6f - age * 0.6f)
             if (bright < 0.02f) continue
             val depth = 1.12f - age * 0.65f
             val shift = f.shiftX(depth)
@@ -87,7 +87,7 @@ internal class AsciiAfterimage(private val k: RenderKit, private val glyphs: Asc
                 if (line == 0) {
                     val behind = ((sweep - x) % 1200f + 1200f) % 1200f
                     hot = exp(-behind / 260f)
-                    lum *= 0.6f + 0.6f * hot
+                    lum *= 0.82f + 0.5f * hot
                 }
                 lum = lum.coerceAtMost(1f)
                 val cell = col * 131 + id * 977
@@ -206,7 +206,7 @@ internal class AsciiAfterimage(private val k: RenderKit, private val glyphs: Asc
         stroke.strokeWidth = 3f
         for (i in start..head) {
             val freshness = 1f - (head - i) / 7f
-            stroke.alpha = (120f * freshness * reveal).toInt()
+            stroke.alpha = (178f * freshness * reveal).toInt()
             val x1 = if (i == head) sweep else xs[i + 1]
             val y1 = if (i == head) y else ys[i + 1]
             canvas.drawLine(xs[i], ys[i], x1, y1, stroke)

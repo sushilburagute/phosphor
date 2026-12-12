@@ -93,6 +93,7 @@ internal fun PaletteControl(
                 }
             }
         }
+        ColorLibrary(preset, settings, onChange)
     }
     editing?.let { index ->
         val slot = if (settings.colorCount == 1) 1 else index
