@@ -62,6 +62,8 @@ jobs:
           fi
       - run: ./gradlew :app:verifyRuntimeDependencies testDebugUnitTest lintDebug assembleDebug assembleRelease
       - run: node tools/check-apk.mjs app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Test signing with disposable keys
+        run: node --test tools/sign-release.test.mjs
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:
@@ -114,27 +116,26 @@ jobs:
         with:
           name: unsigned-release
           path: ${{ runner.temp }}/unsigned
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
           packages: 'build-tools;35.0.0'
       - name: Sign and check production certificate before tagging
         env:
-          KEYSTORE: ${{ secrets.PHOSPHOR_KEYSTORE_BASE64 }}
-          STORE_PASS: ${{ secrets.PHOSPHOR_KEYSTORE_PASSWORD }}
-          KEY_PASS: ${{ secrets.PHOSPHOR_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.PHOSPHOR_KEY_ALIAS }}
-          EXPECTED: ${{ vars.PHOSPHOR_CERT_SHA256 }}
+          PHOSPHOR_KEYSTORE_BASE64: ${{ secrets.PHOSPHOR_KEYSTORE_BASE64 }}
+          PHOSPHOR_KEYSTORE_PASSWORD: ${{ secrets.PHOSPHOR_KEYSTORE_PASSWORD }}
+          PHOSPHOR_KEY_PASSWORD: ${{ secrets.PHOSPHOR_KEY_PASSWORD }}
+          PHOSPHOR_KEY_ALIAS: ${{ secrets.PHOSPHOR_KEY_ALIAS }}
+          PHOSPHOR_CERT_SHA256: ${{ vars.PHOSPHOR_CERT_SHA256 }}
         working-directory: ${{ runner.temp }}
         shell: bash
         run: |
           set -euo pipefail
           umask 077
-          trap 'rm -f production.jks' EXIT
-          printf '%s' "$KEYSTORE" | base64 -d > production.jks
-          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$signer" sign --ks production.jks --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$APK_NAME.apk" unsigned/app-release-unsigned.apk
-          actual=$("$signer" verify --print-certs "$APK_NAME.apk" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')
-          [[ "$actual" =~ ^[a-f0-9]{64}$ && "$actual" == "$EXPECTED" ]]
+          node "$GITHUB_WORKSPACE/tools/sign-release.mjs" unsigned/app-release-unsigned.apk "$APK_NAME.apk"
           sha256sum "$APK_NAME.apk" > "$APK_NAME.apk.sha256"
       - uses: actions/download-artifact@v4
         with:
