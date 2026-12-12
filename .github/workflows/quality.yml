@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: '22' }
       - run: node --test studio-web/studio.test.cjs tools/release-changelog.test.mjs
       - run: sh gradlew -Pperformance=true :benchmark:assembleBenchmark :app:assembleDebugAndroidTest
