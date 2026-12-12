@@ -11,7 +11,7 @@ val ktlintCli by configurations.creating {
 }
 dependencies {
     detektCli("io.gitlab.arturbosch.detekt:detekt-cli:1.23.8")
-    ktlintCli("com.pinterest.ktlint:ktlint-cli:1.5.0")
+    ktlintCli("com.pinterest.ktlint:ktlint-cli:1.8.0")
 }
 
 tasks.register<JavaExec>("detekt") {
