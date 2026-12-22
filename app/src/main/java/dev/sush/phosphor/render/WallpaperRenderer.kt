@@ -155,7 +155,7 @@ class WallpaperRenderer {
             paint.color = f.c0
             // The ground gradient already fills every pixel for opaque palettes.
             if (Color.alpha(f.c0) < 255) canvas.drawRect(0f, 0f, 1000f, h, paint)
-            ground(canvas, f)
+            ground(canvas, f, space = preset.kind == WallpaperKind.ORBIT)
 
             canvas.withSave {
                 val zoom = 1f + (1f - awake) * 0.055f
@@ -205,9 +205,9 @@ class WallpaperRenderer {
         }
     }
 
-    /** A quiet base gradient so the ground is never a flat fill. */
-    private fun ground(canvas: Canvas, f: Frame) {
-        val lift = mix(f.c0, f.c1, 0.07f)
+    /** A quiet base gradient. Space keeps the bare ground, which OLED panels show as near black. */
+    private fun ground(canvas: Canvas, f: Frame, space: Boolean) {
+        val lift = if (space) f.c0 else mix(f.c0, f.c1, 0.07f)
         if (groundShader == null || groundColor != f.c0 || groundLift != lift || groundHeight != f.h) {
             groundColor = f.c0
             groundLift = lift
