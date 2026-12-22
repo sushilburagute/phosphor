@@ -133,8 +133,6 @@ internal class TextureBasalt {
     /** Center line of the gorge at height [u] of the frame. */
     private fun fault(u: Float) = 505f - 430f * (u - 0.5f) + 145f * sin(u * 6.4f + 0.34f)
 
-
-
     // The baked RGB channels contain skylight and diffuse illumination from two oblique directions.
     // Relighting the rock takes one draw regardless of the number of columns in view.
     private fun lighting(light: Float): ColorMatrixColorFilter {
@@ -220,7 +218,6 @@ internal class TextureBasalt {
         glow.recycle()
         // A hardware display list may still hold the old bitmap, so leave recycling to Android.
         stone = bitmap
-
     }
 
     private fun seedAt(r: Int, c: Int) = ((r - 3) * 14327 + (c - 3) * 571) xor sceneSeed

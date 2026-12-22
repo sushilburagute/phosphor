@@ -226,7 +226,7 @@ internal class TextureTopography(private val k: RenderKit) {
             val x = pieces[o]; val y = pieces[o + 1]; val z = pieces[o + 2]
             while (row >= 0 && rowZ[row] < z - 1.1f * (rowZ[max(0, row - 1)] - rowZ[row])) skylineRow(mesh, row--)
             if (!camera.project(x, y, z)) continue
-            val ax = camera.x; val ay = camera.y; val depth = camera.z
+            val ax = camera.x; val ay = camera.y
             if (ax < -20f || ax > 1020f) continue
             val bin = ((ax + BIN_MARGIN) * BIN_SCALE).toInt().coerceIn(0, BINS - 1)
             if (ay > horizon[bin] + 1.8f || ay > f.h + 12f) continue
