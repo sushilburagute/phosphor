@@ -52,7 +52,7 @@ internal class AuroraLand(private val k: RenderKit, private val curtains: Aurora
         curtains.soften(softHigh, softHigh, 4)
         val cols = AuroraCurtains.SKY_COLS; val rows = AuroraCurtains.SKY_ROWS
         air.ensure(cols, rows)
-        val top = mix(f.c0, Color.BLACK, 0.45f)
+        val top = mix(f.c0, Color.BLACK, 0.78f)
         val glow = mix(f.c0, f.c2, 0.20f)
         for (row in 0 until rows) {
             val v = (row + 0.5f) / rows
@@ -106,7 +106,7 @@ internal class AuroraLand(private val k: RenderKit, private val curtains: Aurora
         val rows = ((bottom - shore) / 4.4f).toInt().coerceIn(24, 130)
         val cols = 160
         water.ensure(cols, rows)
-        val deep = mix(f.c0, Color.BLACK, 0.62f)
+        val deep = mix(f.c0, Color.BLACK, 0.82f)
         val cellW = 1000f / cols
         val skyH = f.h * AuroraTerrain.SHORE
         val t = f.sky * 2.2f
@@ -114,7 +114,7 @@ internal class AuroraLand(private val k: RenderKit, private val curtains: Aurora
             val y = shore + (bottom - shore) * (row + 0.5f) / rows
             val down = atan((y - shore + tan(AuroraCurtains.LOOK_UP) * curtains.focal) / curtains.focal) - AuroraCurtains.LOOK_UP
             val far = 1f / tan(down.coerceAtLeast(0.004f))
-            val fresnel = 0.10f + 0.80f * (1f - sin(down)).let { it * it * it * it }
+            val fresnel = 0.20f + 0.75f * (1f - sin(down)).let { it * it * it * it }
             // Waves keep about the same size on screen, so step through distance on a log scale.
             // Close to the shore even those are finer than a row and average out.
             val reach = ln(far)
@@ -126,7 +126,7 @@ internal class AuroraLand(private val k: RenderKit, private val curtains: Aurora
                 val wx = (x - 500f) * 0.001f
                 val a = sin(reach * 23f + wx * 9f + t) + 0.7f * sin(reach * 39f - wx * 17f + t * 1.4f + 1f)
                 val b = sin(reach * 61f + wx * 31f - t * 1.9f + a) + sin(reach * 47f - wx * 52f + t * 1.1f)
-                val slope = (a * 0.017f * calm + b * 0.010f * chop) * (0.4f + 2f * down)
+                val slope = (a * 0.014f * calm + b * 0.007f * chop) * (0.4f + 2f * down)
                 val up = (mirror + slope).coerceAtLeast(0.002f)
                 val my = skyH + (tan(AuroraCurtains.LOOK_UP - up) - tan(AuroraCurtains.LOOK_UP)) * curtains.focal
                 val mx = x + a * 5f * calm + b * 4f * chop
@@ -135,9 +135,9 @@ internal class AuroraLand(private val k: RenderKit, private val curtains: Aurora
                 if (rock != 0) {
                     r = Color.red(rock).toFloat(); g = Color.green(rock).toFloat(); u = Color.blue(rock).toFloat()
                 } else {
-                    val lo = sample(curtains.low, mx, my / skyH) * 0.75f + sample(softLow, mx, my / skyH) * 0.6f
-                    val hi = sample(curtains.high, mx, my / skyH) * 0.75f + sample(softHigh, mx, my / skyH) * 0.6f
-                    val base = mix(f.c0, f.c2, 0.10f)
+                    val lo = sample(curtains.low, mx, my / skyH) * 1.7f + sample(softLow, mx, my / skyH) * 0.6f
+                    val hi = sample(curtains.high, mx, my / skyH) * 1.7f + sample(softHigh, mx, my / skyH) * 0.6f
+                    val base = mix(f.c0, Color.BLACK, 0.4f)
                     r = Color.red(base) + Color.red(f.c1) * lo + Color.red(f.c2) * hi
                     g = Color.green(base) + Color.green(f.c1) * lo + Color.green(f.c2) * hi
                     u = Color.blue(base) + Color.blue(f.c1) * lo + Color.blue(f.c2) * hi

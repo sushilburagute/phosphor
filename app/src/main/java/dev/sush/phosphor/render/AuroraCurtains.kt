@@ -25,24 +25,27 @@ import kotlin.math.tan
 internal class AuroraCurtains(private val k: RenderKit) {
     /**
      * One sheet: [path] holds x and distance pairs in units of the hem altitude, spaced about
-     * evenly on screen. [fold] and [pitch] are the size and frequency of the folds.
+     * evenly on screen. [fold] and [pitch] are the size and frequency of the folds. [aside]
+     * shifts a copy of a sheet sideways, which gives the curtain a soft, parallel thickness.
      */
     private class Sheet(val path: FloatArray, val cols: Int, val fold: Float, val pitch: Float,
-        val tall: Float, val strength: Float, val pace: Float, val phase: Float) {
+        val tall: Float, val strength: Float, val pace: Float, val phase: Float, val aside: Float = 0f) {
         var mesh: Surface3? = null
     }
 
+    // Out of the valley, across to the west, then back overhead.
+    private val main = floatArrayOf(2.3f, 8.8f, 0.9f, 6.3f, -0.35f, 4.7f, -1.25f, 3.6f, -1.12f, 2.62f, -0.33f, 2.08f,
+        0.42f, 1.80f, 1.05f, 1.50f, 1.55f, 1.08f)
     private val sheets = arrayOf(
         // Behind the mountains: a low arc along the horizon.
         Sheet(floatArrayOf(-4.6f, 6.4f, -2.8f, 7.6f, -0.9f, 8.6f, 1.0f, 8.0f, 2.7f, 6.6f, 4.4f, 5.4f),
-            300, 0.80f, 1.5f, 1.25f, 1.1f, 0.30f, 2.1f),
-        // The main curtain: out of the valley, across to the west, then back overhead.
-        Sheet(floatArrayOf(2.3f, 8.8f, 0.9f, 6.3f, -0.35f, 4.7f, -1.25f, 3.6f, -1.12f, 2.62f, -0.33f, 2.08f,
-            0.42f, 1.80f, 1.05f, 1.50f, 1.55f, 1.08f),
-            620, 0.36f, 3.3f, 1.75f, 1.95f, 0.42f, 0.4f),
+            260, 0.80f, 1.5f, 1.25f, 1.1f, 0.30f, 2.1f),
+        Sheet(main, 520, 0.44f, 3.0f, 1.75f, 1.05f, 0.42f, 0.4f),
+        Sheet(main, 400, 0.44f, 3.0f, 1.95f, 0.62f, 0.42f, 0.4f, 0.050f),
+        Sheet(main, 400, 0.44f, 3.0f, 1.55f, 0.55f, 0.42f, 0.4f, -0.055f),
         // The nearest one climbs steeply from the west until it is overhead.
         Sheet(floatArrayOf(-2.1f, 3.3f, -1.15f, 2.15f, -0.72f, 1.55f, -0.3f, 1.16f, 0.12f, 0.86f, 0.5f, 0.62f),
-            300, 0.16f, 5.4f, 1.25f, 0.64f, 0.36f, 4.0f),
+            280, 0.17f, 5.0f, 1.25f, 0.55f, 0.36f, 4.0f),
     )
     private val camera = Camera3()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -71,15 +74,15 @@ internal class AuroraCurtains(private val k: RenderKit) {
         axis = shore - tan(LOOK_UP) * focal
         camera.set(f.shiftX(0.0012f), f.shiftY(-0.0006f), 0f, f.shiftX(0.0009f), -LOOK_UP + f.shiftY(0.0004f), focal, 500f, axis)
         low.fill(0f); high.fill(0f)
-        val body = mix(f.c1, f.c2, 0.35f)
-        val crown = mix(f.c2, FRINGE, 0.58f)
+        val body = mix(f.c1, f.c2, 0.65f)
+        val crown = mix(f.c2, FRINGE, 0.80f)
         for (r in 0 until ROWS) {
             val v = RISE[r]
             val c = when {
-                r <= 1 -> mix(mix(f.c1, f.c2, 0.5f), FRINGE, 0.72f)
-                r == 2 -> mix(f.c1, Color.WHITE, 0.42f)
-                v < 0.4f -> mix(f.c1, body, v / 0.4f)
-                else -> mix(body, crown, (v - 0.4f) / 0.35f)
+                r <= 1 -> mix(mix(f.c1, f.c2, 0.5f), FRINGE, 0.75f)
+                r == 2 -> mix(f.c1, Color.WHITE, 0.34f)
+                v < 0.31f -> mix(f.c1, body, v / 0.31f)
+                else -> mix(body, crown, (v - 0.31f) / 0.36f)
             }
             hue[r][0] = Color.red(c).toFloat(); hue[r][1] = Color.green(c).toFloat(); hue[r][2] = Color.blue(c).toFloat()
         }
@@ -107,10 +110,10 @@ internal class AuroraCurtains(private val k: RenderKit) {
         val drift = f.amount * 1.5f
         val reveal = smooth(f.reveal)
         val spread = (1127f / focal).coerceIn(0.9f, 3.4f) * (1f + 0.55f * f.composition)
-        val lean = 0.7f * f.variation(520 + index)
+        val lean = 0.7f * f.variation(520 + (s.phase * 10f).toInt())
         val fold = s.fold * (1f + 1.5f * f.composition) * (0.75f + 0.25f * f.amount)
         val pitch = s.pitch / (1f + 0.8f * f.composition)
-        val phase = s.phase + 9f * f.variation(530 + index)
+        val phase = s.phase + 9f * f.variation(530 + (s.phase * 10f).toInt())
         var run = 0f
         plan(s, 0f, spread, lean)
         var px = bx; var pz = bz
@@ -129,8 +132,9 @@ internal class AuroraCurtains(private val k: RenderKit) {
             // along the path makes them overhang, like cloth pushed together.
             val q = run * pitch - t * s.pace * 1.6f + phase
             val a = fold * (0.62f + 0.38f * sin(run * 0.8f + t * 0.17f + phase)) * smooth(u * 7f + 0.2f)
-            val over = a * (sin(q) + 0.34f * sin(q * 2.3f + t * 0.31f + 1f) + 0.07f * sin(q * 7.1f - t * 0.9f))
-            val slip = -a * 0.85f * sin(2f * q + 0.5f) + 0.05f * drift * sin(t * 0.23f + run)
+            // Reversing only where the sheet crosses its own path keeps every turn round.
+            val over = a * (sin(q) + 0.16f * sin(q * 1.7f + t * 0.31f + 1f) + 0.03f * sin(q * 6.1f - t * 0.9f)) + s.aside
+            val slip = -a * 0.64f * sin(2f * q) + 0.05f * drift * sin(t * 0.23f + run)
             foldX[j] = x - tz * over + tx * slip
             foldZ[j] = (z + tx * over + tz * slip).coerceAtLeast(0.35f)
             along[j] = run
@@ -146,13 +150,15 @@ internal class AuroraCurtains(private val k: RenderKit) {
             camera.project(x, 1f, z, 0.05f)
             val seen = abs(nextX - camera.x).coerceAtLeast(0.01f)
             // Looking along a fold we see through its whole depth, so it burns brighter.
-            val edge = (step * camera.scale / seen).coerceIn(1f, 7f).pow(0.30f)
+            val edge = (step * camera.scale / seen).coerceIn(1f, 7f).pow(0.34f)
             val r = along[j]
             val fine = noise.sample(r * 31f + t * 0.35f, t * 0.45f + index * 9f)
             val finer = noise.sample(r * 88f - t * 0.2f, t * 0.8f + index * 5f)
             val patch = noise.sample(r * 1.35f - t * 0.16f + phase, t * 0.09f + 3f)
             val broad = noise.sample(r * 5.5f + t * 0.25f, t * 0.21f + index)
             val ray = (0.18f + 1.0f * fine * fine) * (0.50f + 0.60f * finer)
+            // The hem flares and dims along its length instead of running on like a wire.
+            val flare = 0.25f + 1.15f * smooth(noise.sample(r * 2.6f - t * 0.33f + index, t * 0.24f + 7f) * 1.5f - 0.3f)
             val lit = smooth((patch - 0.16f) / 0.5f)
             val ends = smooth(u * 9f) * smooth((1f - u) * 7f)
             val wake = smooth((reveal * 1.6f - abs(u - 0.5f)) * 3f)
@@ -173,8 +179,9 @@ internal class AuroraCurtains(private val k: RenderKit) {
                 mesh.screen[at * 2] = camera.x; mesh.screen[at * 2 + 1] = camera.y
                 // The hem is almost even; the rays separate as they climb.
                 val split = smooth(v * 5f)
+                val at0 = GLOW[row] * (1f + (flare - 1f) * (1f - split))
                 // Roll bright folds off so they keep their rays instead of clipping to a slab.
-                val glow = (GLOW[row] * power * (0.55f + (ray * 1.45f - 0.55f) * split)).let { it / (1f + 1.0f * it) }
+                val glow = (at0 * power * (0.55f + (ray * 1.45f - 0.55f) * split)).let { it / (1f + 1.0f * it) }
                 mesh.pz[at] = glow
                 val c = hue[row]
                 mesh.colors[at] = -0x1000000 or ((c[0] * glow).toInt().coerceAtMost(255) shl 16) or
@@ -237,9 +244,9 @@ internal class AuroraCurtains(private val k: RenderKit) {
         const val LOOK_UP = 25f * PI.toFloat() / 180f
         private const val MAX_COLS = 620
         /** Height above the hem as a share of the ray, and the light there. */
-        private val RISE = floatArrayOf(-0.020f, -0.007f, 0.004f, 0.026f, 0.09f, 0.18f, 0.31f, 0.48f, 0.68f, 0.86f, 1f)
-        private val GLOW = floatArrayOf(0f, 0.46f, 1.05f, 0.46f, 0.23f, 0.170f, 0.15f, 0.135f, 0.090f, 0.036f, 0f)
+        private val RISE = floatArrayOf(-0.034f, -0.012f, 0.004f, 0.030f, 0.085f, 0.18f, 0.31f, 0.47f, 0.65f, 0.84f, 1f)
+        private val GLOW = floatArrayOf(0f, 0.20f, 0.72f, 0.56f, 0.32f, 0.20f, 0.155f, 0.145f, 0.130f, 0.060f, 0f)
         private const val ROWS = 11
-        private val FRINGE = Color.rgb(236, 60, 200)
+        private val FRINGE = Color.rgb(214, 70, 236)
     }
 }
