@@ -11,6 +11,7 @@ import android.graphics.Shader
 import android.os.Build
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withTranslation
+import java.util.stream.IntStream
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
@@ -20,6 +21,12 @@ import kotlin.math.sqrt
 
 /** Hardware canvases before API 29 skip drawVertices; those devices get flat-shaded cells. */
 internal fun Canvas.supportsVertices() = Build.VERSION.SDK_INT >= 29 || !isHardwareAccelerated
+
+/**
+ * Run the rows of a one-time bake on every core, since the first frame waits for it. Rows must
+ * only write their own cells and must not depend on each other. Never call this per frame.
+ */
+internal fun bakeRows(count: Int, row: (Int) -> Unit) = IntStream.range(0, count).parallel().forEach { row(it) }
 
 /**
  * Small software 3D kit shared by the scenes. World space is x right, y up, z away from the

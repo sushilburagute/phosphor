@@ -49,7 +49,7 @@ internal class OrbitRange(private val index: Int) {
         cool.pixels.fill(0); warm.pixels.fill(0)
         val noise = SpaceNoise(173 + index * 291 + (f.seed and 4095))
         val slopes = FloatArray(COLS * STEPS)
-        for (m in 0 until STEPS) {
+        bakeRows(STEPS) { m ->
             val z = m / (STEPS - 1f)
             // Slopes climb from the shore to the crest line; the back of the range is never seen.
             val climb = smooth(0.06f + z * 0.94f)

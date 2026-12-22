@@ -407,7 +407,7 @@ internal class NightSkyRiver {
         val core = mix(mix(f.c2, f.c1, .22f), Color.WHITE, .42f)
         val pink = mix(f.c1, f.c2, .5f)
         val shade = mix(f.c0, Color.BLACK, .25f)
-        for (layer in 0..1) for (y in 0 until H) for (x in 0 until W) {
+        bakeRows(H) { y -> for (layer in 0..1) for (x in 0 until W) {
             val spread = if (layer == 0) SPREAD else DUST_SPREAD
             val u = (x / (W - 1f) - .5f) * LENGTH / 330f
             val v = (y / (H - 1f) * 2f - 1f) * spread
@@ -434,7 +434,7 @@ internal class NightSkyRiver {
             val dark = (smooth((vein - .76f) * 5f) * .55f * exp(-off * off * 3.2f) + spine * smooth((puff - .34f) * 3.2f) * .85f).coerceIn(0f, 1f)
             lane[at] = dark * fade
             dust.pixels[at] = alpha(shade, (225 * dark * fade).toInt())
-        }
+        } }
         glow.commit(); dust.commit()
     }
 

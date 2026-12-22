@@ -195,7 +195,7 @@ internal class OrbitGlobe {
         init {
             val weather = SpaceNoise(819)
             val soil = SpaceNoise(3301)
-            for (row in 0 until HEIGHT) for (column in 0 until WIDTH) {
+            bakeRows(HEIGHT) { row -> for (column in 0 until WIDTH) {
                 val x = column / UNIT; val y = row / UNIT
                 val at = row * WIDTH + column
                 // Longitude wraps, so the last stretch dissolves into the first.
@@ -206,7 +206,7 @@ internal class OrbitGlobe {
                     g += (soil.fractal((x - WIDTH / UNIT) * 0.9f, y * 0.9f) - g) * over
                 }
                 clouds[at] = c; ground[at] = g
-            }
+            } }
             settle()
         }
 

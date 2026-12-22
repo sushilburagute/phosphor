@@ -96,7 +96,7 @@ internal class NightSkyRange(private val layer: Int) {
         val spread = (h / 2167f).coerceAtMost(1f).pow(.62f)
         val field = FloatArray(COLS * SLICES)
         val summits = SUMMITS[layer]
-        for (z in 0 until SLICES) {
+        bakeRows(SLICES) { z ->
             val d = z / (SLICES - 1f) * 2f - 1f
             val scale = 1f / (1f + d * PERSPECTIVE)
             val deep = d * DEPTH[layer] * spread
@@ -140,7 +140,7 @@ internal class NightSkyRange(private val layer: Int) {
         val shade = IntArray(COLS * SLICES)
         val across = STEP / spread
         val back = 2f * DEPTH[layer] * spread / (SLICES - 1)
-        for (z in 0 until SLICES) {
+        bakeRows(SLICES) { z ->
             var shadow = -1e9f
             for (x in 0 until COLS) {
                 val at = z * COLS + x
@@ -247,7 +247,7 @@ internal class NightSkyRange(private val layer: Int) {
             lit[c] = part(moon) * MOON[layer]; lit[c + 3] = part(f.c2) * DUSK[layer]
             fill[c] = part(ambient) * .34f; far[c] = part(air) * 255f
         }
-        for (y in 0 until rows) {
+        bakeRows(rows) { y ->
             // Mist pools at the foot of the range and thins with height.
             val low = smooth((y / (rows - 1f) - .34f) * 1.55f)
             for (x in 0 until COLS) {

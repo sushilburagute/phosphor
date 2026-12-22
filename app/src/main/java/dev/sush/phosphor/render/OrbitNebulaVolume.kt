@@ -88,7 +88,7 @@ internal class NebulaGas {
         val light = FloatArray(columns * rows)
         val cover = FloatArray(columns * rows)
         val size = 0.0042f / (h / 1500f).coerceIn(0.45f, 1f)
-        for (row in 0 until rows) for (column in 0 until columns) {
+        bakeRows(rows) { row -> for (column in 0 until columns) {
             val x = column * CELL - MARGIN; val y = row * CELL - MARGIN
             val dx = (x - star) * size; val dy = (y - starY) * size
             // A tilted belt keeps the clock and the dock in open sky.
@@ -110,7 +110,7 @@ internal class NebulaGas {
             val at = row * columns + column
             light[at] = sum * (0.45f - 0.12f * (1f - near))
             cover[at] = 1f - clear
-        }
+        } }
         return Slab(light, cover)
     }
 
@@ -194,7 +194,7 @@ internal class NebulaDust(f: Frame, private val bank: Boolean, starX: Float, pri
     }
 
     private fun raise() {
-        for (row in 0 until height) for (column in 0 until width) {
+        bakeRows(height) { row -> for (column in 0 until width) {
             val x = -MARGIN + (column + 0.5f) * unit; val y = top + (row + 0.5f) * unit
             val at = row * width + column
             if (!bank && !near(x, y)) { inside[at] = -90f * s; relief[at] = -260f * s; continue }
@@ -230,7 +230,7 @@ internal class NebulaDust(f: Frame, private val bank: Boolean, starX: Float, pri
             inside[at] = best
             relief[at] = if (best > 0f) z + (if (bank) 0f else (fold * 82f + fray * 13f) * s) else -260f * s
             wisp[at] = fray
-        }
+        } }
     }
 
     /** Whether any pillar could reach this point at all. Empty sky needs no noise. */
@@ -257,7 +257,7 @@ internal class NebulaDust(f: Frame, private val bank: Boolean, starX: Float, pri
         val flame = mix(f.c2, Color.WHITE, 0.62f)
         val haze = mix(f.c1, Color.WHITE, 0.35f)
         val rim = 40f * s
-        for (row in 0 until height) for (column in 0 until width) {
+        bakeRows(height) { row -> for (column in 0 until width) {
             val at = row * width + column
             val depth = inside[at]
             if (depth <= -rim && !bank) continue
@@ -306,7 +306,7 @@ internal class NebulaDust(f: Frame, private val bank: Boolean, starX: Float, pri
             }
             val solid = smooth((depth + wisp[at] * 30f * s) / (24f * s) + 0.16f)
             pixels[at] = alpha(color, (255f * max(solid, max(mist, 0.59f * vapor))).toInt())
-        }
+        } }
         return pixels
     }
 
