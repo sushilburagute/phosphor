@@ -87,7 +87,7 @@ internal class GlassScene(private val k: RenderKit) {
         // At rest this slope crosses each launcher row in the gap between two icons.
         ax = -150f + slide; ay = h * (0.298f - lean) + lift
         bx = 840f + slide; by = h * (0.788f + lean * 0.3f) + lift
-        barRadius = 48f * unit
+        barRadius = 38f * unit
         val far0 = light[0]; val far1 = light[1]; val far2 = light[2]
         val dx = bx - ax; val dy = by - ay
         val length2 = dx * dx + dy * dy
@@ -130,9 +130,9 @@ internal class GlassScene(private val k: RenderKit) {
         for (n in 3..6) light[n].fill(0f)
         // The large sphere floats above the bar, the small one hangs in front and below it.
         ball(f, 690f + 46f * sin(t * 0.29f + 0.6f) * a + 150f * f.variation(47) + f.shiftX(0.85f),
-            h * (0.488f + 0.012f * cos(t * 0.41f) * a) + f.shiftY(0.85f), 246f * unit, 24f, power)
+            h * (0.468f + 0.012f * cos(t * 0.41f) * a) + f.shiftY(0.85f), 246f * unit, 24f, power)
         ball(f, 236f + 38f * sin(t * 0.36f + 2.2f) * a + 120f * f.variation(53) + f.shiftX(1.05f),
-            h * (0.70f + 0.014f * sin(t * 0.47f) * a) + f.shiftY(1.05f), 136f * unit, 18f, power)
+            h * (0.70f + 0.014f * sin(t * 0.47f) * a) + f.shiftY(1.05f), 118f * unit, 17f, power)
     }
 
     /** One satin sphere lit by the nearest point of the bar, with a violet rim from the wall. */

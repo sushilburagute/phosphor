@@ -1,23 +1,16 @@
 package dev.sush.phosphor.render
 
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
-import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
-import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
-import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -27,27 +20,27 @@ import kotlin.math.sqrt
  * Low tide: a rolling water surface seen from a low camera at blue hour. The mesh is spaced
  * evenly on screen, so near swells are smooth and far ones cost nothing. Each vertex mixes the
  * sky it mirrors (Fresnel), the light that shines through its crest, and the lit sand below the
- * shallows. A streak texture brushes the surface along the flow, and a second textured mesh
- * lays caustic filaments on the pool.
+ * shallows. Caustic filaments, brushed streaks and glints all lie on the same surface, so they
+ * bend with the swells and vanish behind crests.
  */
 internal class GradientWater(private val k: RenderKit) {
     private val camera = Camera3()
     private val bokeh = Bokeh()
     private var mesh: Surface3? = null
-    private var texture = FloatArray(0)
-    private var indices = ShortArray(0)
     private var rowZ = FloatArray(0)
 
-    // Caustics cover only the rows of the pool.
-    private var webColors = IntArray(0)
-    private var webTexture = FloatArray(0)
+    // Line segments sorted by brightness, so each level is one batched draw.
+    private val lines = Array(LEVELS) { FloatArray(SEGMENTS * 4) }
+    private val used = IntArray(LEVELS)
+    private val joint = FloatArray(2)
 
-    private var streaks: BitmapShader? = null
-    private var web: BitmapShader? = null
-    private val brushed = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val filaments = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
-    }
+    // Caustics: a baked net of light, and per vertex where to look it up and how bright it is.
+    private val glowing = ReliefBuffer()
+    private var net: FloatArray? = null
+    private var netU = FloatArray(0)
+    private var netV = FloatArray(0)
+    private var netK = FloatArray(0)
+
     private var sky: Shader? = null
     private var skyKey = 0L
 
@@ -70,9 +63,8 @@ internal class GradientWater(private val k: RenderKit) {
     fun draw(canvas: Canvas, f: Frame) {
         val h = f.h
         val cols = (34 + 38 * f.detail).toInt()
-        val rows = (56 + 74 * f.detail).toInt()
+        val rows = (84 + 46 * f.detail).toInt()
         val m = mesh?.takeIf { it.cols == cols && it.rows == rows } ?: build(cols, rows)
-        textures()
         val t = f.t * PACE
         val a = f.amount
         val power = smooth(f.reveal * 1.2f)
@@ -85,13 +77,12 @@ internal class GradientWater(private val k: RenderKit) {
         backdrop(canvas, f, horizon, power)
 
         for (w in 0 until WAVES) phase[w] = t * WAVE_SPEED[w] * (0.35f + a) + 6.28f * f.variation(83 + w)
-        val poolV = 0.795f - 0.24f * f.composition + 0.005f * sin(t * 0.4f) * a
+        val poolV = 0.806f - 0.24f * f.composition + 0.005f * sin(t * 0.4f) * a
         val lampX = 0.16f + 0.5f * f.variation(79)
-        val webDrift = t * 0.05f
         for (j in 0 until rows) {
             // Denser rows far away, where perspective packs the swells together.
             val q = j / (rows - 1f)
-            val y = 3f + (h * 1.05f - horizon) * q * (0.45f + 0.55f * q)
+            val y = 3f + (h * 1.14f - horizon) * q * (0.45f + 0.55f * q)
             val z = eyeY * FOCAL / y
             rowZ[j] = z
             val span = if (j == 0) z * 0.2f else rowZ[j - 1] - z
@@ -99,7 +90,7 @@ internal class GradientWater(private val k: RenderKit) {
             for (w in 0 until WAVES) fade[w] = (1.7f - 4.2f * span / LENGTH[w]).coerceIn(0f, 1f)
             val v = (horizon + y) / h
             val far = smooth((z - 900f) / 5200f)
-            val dp = (v - poolV) / (if (v < poolV) 0.060f else 0.052f)
+            val dp = (v - poolV) / (if (v < poolV) 0.050f else 0.046f)
             val pool = exp(-dp * dp)
             val dock = 1f - smooth((v - 0.845f) / 0.05f) * 0.72f
             for (i in 0 until cols) {
@@ -130,51 +121,25 @@ internal class GradientWater(private val k: RenderKit) {
                 val trough = 0.62f + 0.38f * smooth((high / HEIGHT + 1f) / 1.2f)
                 val lit = power * dock
                 m.colors[at] = pack(far, trough, mirror, low, lamp, through, shallow, lit)
-                texture[at * 2] = (x * 0.92f + z * 0.38f) * 0.13f / (1f + z / 1800f) + t * 1.6f
-                texture[at * 2 + 1] = ln(z) * 460f - x * 0.05f - high * 0.5f + t * 2.2f
-                // Filaments are strongest where the pool is shallow and the surface focuses light.
-                val focus = pool * lit * (0.35f + 0.65f * rise) * (1f - graze)
-                webColors[at] = alpha(webTint, (255f * focus).toInt())
-                webTexture[at * 2] = (x + slopeX * 90f) * 0.62f + webDrift * 420f
-                webTexture[at * 2 + 1] = (z + slopeZ * 90f) * 0.62f - webDrift * 260f
+                // The slope of the surface shifts the net, and raised water focuses it.
+                netU[at] = (x + slopeX * 90f) * 0.62f + t * 21f
+                netV[at] = (z + slopeZ * 90f) * 0.62f - t * 13f
+                netK[at] = pool * lit * (0.35f + 0.65f * rise) * (1f - graze)
             }
         }
         m.project(camera)
-        if (canvas.supportsVertices()) {
-            brushed.shader = streaks
-            canvas.drawVertices(Canvas.VertexMode.TRIANGLES, m.screen.size, m.screen, 0, texture, 0,
-                m.colors, 0, indices, 0, indices.size, brushed)
-            val first = firstRow(poolV - 0.13f, horizon, h).coerceIn(0, rows - 2)
-            val last = firstRow(poolV + 0.12f, horizon, h).coerceIn(first + 1, rows - 1)
-            val from = first * (cols - 1) * 6
-            filaments.shader = web
-            canvas.drawVertices(Canvas.VertexMode.TRIANGLES, m.screen.size, m.screen, 0, webTexture, 0,
-                webColors, 0, indices, from, (last - first) * (cols - 1) * 6, filaments)
-        } else m.draw(canvas, k.fill)
+        m.draw(canvas, k.fill)
+        filaments(canvas, f, m, poolV)
         k.reset(k.fill)
+        brush(canvas, f, t, eyeX, eyeY, power)
         glints(canvas, f, t, eyeX, eyeY, lampX, poolV, power)
     }
-
-    private fun firstRow(v: Float, horizon: Float, h: Float): Int {
-        val z = FOCAL * camera(h) / (v * h - horizon).coerceAtLeast(3f)
-        for (j in rowZ.indices) if (rowZ[j] <= z) return j
-        return rowZ.size - 1
-    }
-
-    private fun camera(h: Float) = 250f + 350f * min(1f, h / 1900f)
 
     private fun build(cols: Int, rows: Int): Surface3 {
         val m = Surface3(cols, rows)
         mesh = m
-        texture = FloatArray(m.count * 2); webTexture = FloatArray(m.count * 2)
-        webColors = IntArray(m.count); rowZ = FloatArray(rows)
-        indices = ShortArray((cols - 1) * (rows - 1) * 6)
-        var n = 0
-        for (j in 0 until rows - 1) for (i in 0 until cols - 1) {
-            val a = j * cols + i
-            indices[n++] = a.toShort(); indices[n++] = (a + 1).toShort(); indices[n++] = (a + cols + 1).toShort()
-            indices[n++] = a.toShort(); indices[n++] = (a + cols + 1).toShort(); indices[n++] = (a + cols).toShort()
-        }
+        rowZ = FloatArray(rows)
+        netU = FloatArray(m.count); netV = FloatArray(m.count); netK = FloatArray(m.count)
         return m
     }
 
@@ -195,15 +160,12 @@ internal class GradientWater(private val k: RenderKit) {
         }
     }
 
-    private var webTint = 0
-
     private fun colors(f: Frame) {
         split(mix(f.c0, mix(f.c2, f.c1, 0.4f), 0.10f), deep)
         split(f.c1, teal)
         split(mix(f.c2, f.c1, 0.22f), dusk)
         split(mix(mix(f.c2, f.c1, 0.45f), Color.WHITE, 0.5f), pale)
         split(mix(f.c0, mix(f.c2, f.c1, 0.25f), 0.36f), haze)
-        webTint = mix(f.c1, Color.WHITE, 0.45f)
     }
 
     private fun pack(far: Float, trough: Float, mirror: Float, low: Float, lamp: Float, through: Float, shallow: Float, lit: Float): Int {
@@ -212,9 +174,8 @@ internal class GradientWater(private val k: RenderKit) {
             val reflected = deep[c] * 0.5f + dusk[c] * low * 0.62f + pale[c] * lamp * 0.75f
             val body = deep[c] * trough + teal[c] * (through * 0.50f + shallow * 0.72f) + pale[c] * shallow * shallow * 0.16f
             val water = body * (1f - mirror) + reflected * mirror
-            val value = (water + (haze[c] - water) * far * 0.85f) * lit + deep[c] * (1f - lit) * 0.4f
-            // The streak texture darkens a little, so lift the light to compensate.
-            argb = (argb shl 8) or Light3.shoulder(value * 1.12f)
+            val value = (water + (haze[c] - water) * far) * lit + deep[c] * (1f - lit) * 0.4f
+            argb = (argb shl 8) or Light3.shoulder(value)
         }
         return argb
     }
@@ -225,8 +186,8 @@ internal class GradientWater(private val k: RenderKit) {
         if (key != skyKey || sky == null) {
             skyKey = key
             val glow = mix(f.c0, mix(f.c2, f.c1, 0.25f), 0.36f)
-            sky = LinearGradient(0f, 0f, 0f, h * 0.30f, intArrayOf(f.c0, mix(f.c0, glow, 0.35f), glow),
-                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            sky = LinearGradient(0f, 0f, 0f, h * 0.30f, intArrayOf(mix(f.c0, Color.BLACK, 0.6f), mix(f.c0, glow, 0.12f), glow),
+                floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
         }
         val p = k.fill
         k.reset(p)
@@ -234,6 +195,147 @@ internal class GradientWater(private val k: RenderKit) {
         p.alpha = (255f * (0.3f + 0.7f * power)).toInt()
         canvas.drawRect(0f, 0f, 1000f, horizon + 40f, p)
         k.reset(p)
+    }
+
+    /** False when a nearer swell stands between a surface point and the eye. */
+    private fun seen(x: Float, y: Float, z: Float, eyeX: Float, eyeY: Float): Boolean {
+        for (n in 1..3) {
+            val q = 1f - n * 60f / z.coerceAtLeast(240f)
+            swell(eyeX + (x - eyeX) * q, z * q)
+            if (high > eyeY + (y - eyeY) * q + 2f) return false
+        }
+        return true
+    }
+
+    /** Fine strokes along the crests, like the grain of brushed silk, bright where water mirrors the sky. */
+    private fun brush(canvas: Canvas, f: Frame, t: Float, eyeX: Float, eyeY: Float, power: Float) {
+        for (w in 0 until WAVES) fade[w] = if (w < 3) 1f else 0f
+        used.fill(0)
+        val count = (STREAKS * (0.4f + 0.6f * f.detail)).toInt()
+        for (s in 0 until count) {
+            val u = fraction(s * 11 + 71 + f.seed); val w = fraction(s * 19 + 37 + f.seed)
+            val y = f.h * (0.085f + 0.55f * w * (0.4f + 0.6f * w))
+            val z = eyeY * FOCAL / y
+            val scale = z / FOCAL
+            val span = 1500f * scale
+            var x = (u * span + t * (5f + 9f * fraction(s * 3 + 9))) % span
+            x += eyeX * 0.6f - span * 0.5f
+            swell(x, z)
+            if (!seen(x, high, z, eyeX, eyeY)) continue
+            val length = (70f + 190f * fraction(s * 23 + 1)) * scale
+            for (n in 0..STEPS) {
+                val q = n / STEPS.toFloat() - 0.5f
+                val px = x + q * length; val pz = z - q * length * 0.30f
+                swell(px, pz)
+                val vy = eyeY - high; val vx = eyeX - px
+                val inv = 1f / sqrt((vx * vx + vy * vy + pz * pz) * (slopeX * slopeX + 1f + slopeZ * slopeZ))
+                val facing = (-slopeX * vx + vy + slopeZ * pz) * inv
+                if (!camera.project(px, high + 0.5f, pz)) break
+                val x1 = camera.x; val y1 = camera.y
+                if (n > 0 && facing > 0.03f) {
+                    val graze = (1f - facing) * (1f - facing)
+                    val taper = 1f - 4f * q * q
+                    val lit = (graze * 0.75f + 0.45f * smooth(high / HEIGHT)) * (0.25f + 0.75f * taper) * (0.5f + 0.5f * u)
+                    segment((lit * LEVELS).toInt(), joint[0], joint[1], x1, y1)
+                }
+                joint[0] = x1; joint[1] = y1
+            }
+        }
+        val p = k.stroke
+        k.additive(p, true)
+        val tint = mix(mix(f.c2, f.c1, 0.4f), Color.WHITE, 0.35f)
+        for (level in 0 until LEVELS) {
+            if (used[level] == 0) continue
+            p.color = tint
+            p.alpha = ((10f + 21f * level) * power).toInt()
+            p.strokeWidth = 1.2f + 0.14f * level
+            canvas.drawLines(lines[level], 0, used[level] * 4, p)
+        }
+        k.reset(p)
+    }
+
+    private fun segment(level: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
+        val at = level.coerceIn(0, LEVELS - 1)
+        if (used[at] >= SEGMENTS) return
+        val into = lines[at]; val o = used[at]++ * 4
+        into[o] = x0; into[o + 1] = y0; into[o + 2] = x1; into[o + 3] = y1
+    }
+
+    /**
+     * Caustics on the sand. Every buffer column walks down the projected mesh from far to near,
+     * so the filaments bend with the surface and nearer crests paint over what they hide.
+     */
+    private fun filaments(canvas: Canvas, f: Frame, m: Surface3, poolV: Float) {
+        val texture = net ?: bakeNet().also { net = it }
+        val top = f.h * (poolV - 0.16f); val bottom = f.h * (poolV + 0.13f)
+        val w = (100 + 150 * f.detail).toInt()
+        val cell = 1000f / w
+        val rows = ((bottom - top) / cell).toInt().coerceAtLeast(8)
+        glowing.ensure(w, rows)
+        val out = glowing.pixels
+        out.fill(0)
+        val tint = mix(f.c1, Color.WHITE, 0.42f)
+        for (c in 0 until w) {
+            val place = (((c + 0.5f) * cell + 80f) / 1160f * (m.cols - 1)).coerceIn(0f, m.cols - 1.001f)
+            val i = place.toInt(); val mix = place - i
+            var y0 = 0f; var u0 = 0f; var v0 = 0f; var k0 = 0f
+            for (j in 0 until m.rows) {
+                val at = j * m.cols + i
+                fun lerp(a: FloatArray) = a[at] + (a[at + 1] - a[at]) * mix
+                val y1 = (m.screen[at * 2 + 1] + (m.screen[at * 2 + 3] - m.screen[at * 2 + 1]) * mix - top) / cell
+                val u1 = lerp(netU); val v1 = lerp(netV); val k1 = lerp(netK)
+                if (j > 0 && y1 > y0 && y1 >= 0f && y0 < rows) {
+                    val from = (y0 + 0.5f).toInt().coerceAtLeast(0)
+                    val to = (y1 + 0.5f).toInt().coerceAtMost(rows)
+                    val step = 1f / (y1 - y0)
+                    for (y in from until to) {
+                        val q = (y + 0.5f - y0) * step
+                        val power = k0 + (k1 - k0) * q
+                        out[y * w + c] = if (power < 0.01f) 0 else
+                            RenderKit.alpha(tint, (power * texel(texture, u0 + (u1 - u0) * q, v0 + (v1 - v0) * q)).toInt())
+                    }
+                }
+                y0 = y1; u0 = u1; v0 = v1; k0 = k1
+            }
+        }
+        glowing.commit()
+        k.additive(k.fill, true)
+        glowing.draw(canvas, 0f, top, 1000f, top + rows * cell, k.fill)
+        k.reset(k.fill)
+    }
+
+    private fun texel(texture: FloatArray, u: Float, v: Float): Float {
+        val fu = floor(u); val fv = floor(v)
+        val a = u - fu; val b = v - fv
+        val i = fu.toInt() and NET - 1; val j = fv.toInt() and NET - 1
+        val i1 = i + 1 and NET - 1; val j1 = (j + 1 and NET - 1) * NET
+        val row = j * NET
+        val top = texture[row + i] + (texture[row + i1] - texture[row + i]) * a
+        val low = texture[j1 + i] + (texture[j1 + i1] - texture[j1 + i]) * a
+        return top + (low - top) * b
+    }
+
+    /** Light gathers on the borders between warped cells, thickest at the corners. Tiles, 0..255. */
+    private fun bakeNet(): FloatArray {
+        val turn = 6.2832f / NET
+        return FloatArray(NET * NET) { n ->
+            val i = n % NET; val j = n / NET
+            val x = (i + 7f * sin(j * turn * 2f) + 4f * sin((i + j) * turn * 3f)) / NET * CELLS
+            val y = (j + 7f * sin(i * turn * 2f + 1f) + 4f * cos((i - j) * turn * 3f)) / NET * CELLS
+            var first = 9f; var second = 9f; var third = 9f
+            val cx = floor(x).toInt(); val cy = floor(y).toInt()
+            for (v in cy - 1..cy + 1) for (u in cx - 1..cx + 1) {
+                val id = Math.floorMod(v, CELLS) * CELLS + Math.floorMod(u, CELLS)
+                val dx = u + 0.1f + 0.8f * fraction(id * 3 + 401) - x
+                val dy = v + 0.1f + 0.8f * fraction(id * 5 + 809) - y
+                val d = sqrt(dx * dx + dy * dy)
+                if (d < first) { third = second; second = first; first = d }
+                else if (d < second) { third = second; second = d }
+                else if (d < third) third = d
+            }
+            val value = (exp(-(second - first) * 10f) * 0.75f + exp(-(third - first) * 6f) * 0.7f).coerceAtMost(1f)
+            value * value * 255f
+        }
     }
 
     /** Sparks ride the crests: pin-sharp in the middle distance, wide discs near the lens. */
@@ -245,13 +347,14 @@ internal class GradientWater(private val k: RenderKit) {
         for (s in 0 until count) {
             val u = fraction(s * 7 + 11 + f.seed)
             // Spread over screen height rather than distance, so the far field is not a solid line.
-            val y = f.h * (0.045f + 0.50f * fraction(s * 13 + 5 + f.seed))
+            val y = f.h * (0.09f + 0.46f * fraction(s * 13 + 5 + f.seed))
             val z = eyeY * FOCAL / y
             val span = 1200f * z / FOCAL
             var x = (u * span + t * 6f) % span
             x += eyeX * 0.4f - span * 0.5f
             swell(x, z)
-            if (high < HEIGHT * 0.12f) continue
+            if (high < HEIGHT * 0.12f || !seen(x, high, z, eyeX, eyeY)) continue
+            swell(x, z)
             val flicker = sin(t * (1.6f + 2.4f * u) + s * 2.4f)
             if (flicker < 0.1f) continue
             if (!camera.project(x, high + 1f, z)) continue
@@ -284,76 +387,15 @@ internal class GradientWater(private val k: RenderKit) {
         }
     }
 
-    // region Textures
-
-    private fun textures() {
-        if (streaks != null) return
-        streaks = repeat(bakeStreaks())
-        web = repeat(bakeWeb())
-    }
-
-    private fun repeat(b: Bitmap) = BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-
-    /** Fine brushed strokes along u. Bundles of strokes share a tone and every stroke fades in and out. */
-    private fun bakeStreaks(): Bitmap {
-        val pixels = IntArray(STREAK_U * STREAK_V)
-        for (j in 0 until STREAK_V) {
-            val bundle = noise(j / 24f, STREAK_V / 24, 3) * 0.5f + noise(j / 6f, STREAK_V / 6, 11) * 0.3f + fraction(j * 31 + 7) * 0.2f
-            for (i in 0 until STREAK_U) {
-                val along = noise(i / 16f + (j / 2) * 0f, STREAK_U / 16, j / 3 * 101 + 17)
-                val ink = smooth(bundle * 0.7f + along * 0.5f - 0.1f)
-                val v = (178f + 77f * ink).toInt().coerceAtMost(255)
-                pixels[j * STREAK_U + i] = Color.rgb(v, v, v)
-            }
-        }
-        return Bitmap.createBitmap(pixels, STREAK_U, STREAK_V, Bitmap.Config.ARGB_8888)
-    }
-
-    /** Wrapped value noise along one axis. */
-    private fun noise(x: Float, wrap: Int, seed: Int): Float {
-        val i = floor(x).toInt()
-        val a = fraction((i % wrap) * 157 + seed * 7919)
-        val b = fraction(((i + 1) % wrap) * 157 + seed * 7919)
-        return a + (b - a) * smooth(x - i)
-    }
-
-    /** Caustic web: light gathers on the borders between warped cells, thickest at the corners. */
-    private fun bakeWeb(): Bitmap {
-        val pixels = IntArray(WEB * WEB)
-        val turn = 2f * PI.toFloat() / WEB
-        for (j in 0 until WEB) for (i in 0 until WEB) {
-            val x = (i + 7f * sin(j * turn * 2f) + 4f * sin((i + j) * turn * 3f)) / WEB * CELLS
-            val y = (j + 7f * sin(i * turn * 2f + 1f) + 4f * cos((i - j) * turn * 3f)) / WEB * CELLS
-            var first = 9f; var second = 9f; var third = 9f
-            val cx = floor(x).toInt(); val cy = floor(y).toInt()
-            for (v in cy - 1..cy + 1) for (u in cx - 1..cx + 1) {
-                val id = Math.floorMod(v, CELLS) * CELLS + Math.floorMod(u, CELLS)
-                val dx = u + 0.1f + 0.8f * fraction(id * 3 + 401) - x
-                val dy = v + 0.1f + 0.8f * fraction(id * 5 + 809) - y
-                val d = sqrt(dx * dx + dy * dy)
-                if (d < first) { third = second; second = first; first = d }
-                else if (d < second) { third = second; second = d }
-                else if (d < third) third = d
-            }
-            val line = exp(-(second - first) * 11f)
-            val knot = exp(-(third - first) * 6f)
-            val value = (line * 0.75f + knot * 0.7f).coerceAtMost(1f)
-            pixels[j * WEB + i] = alpha(Color.WHITE, (value * value * 255f).toInt())
-        }
-        return Bitmap.createBitmap(pixels, WEB, WEB, Bitmap.Config.ARGB_8888)
-    }
-
-    // endregion
-
     private fun split(color: Int, out: FloatArray) {
         out[0] = Color.red(color).toFloat(); out[1] = Color.green(color).toFloat(); out[2] = Color.blue(color).toFloat()
     }
 
     fun release() {
         mesh = null
-        texture = FloatArray(0); webTexture = FloatArray(0); webColors = IntArray(0)
-        indices = ShortArray(0); rowZ = FloatArray(0)
-        streaks = null; web = null; brushed.shader = null; filaments.shader = null
+        rowZ = FloatArray(0); netU = FloatArray(0); netV = FloatArray(0); netK = FloatArray(0)
+        net = null
+        glowing.release()
         sky = null; skyKey = 0
         bokeh.release()
     }
@@ -367,12 +409,14 @@ internal class GradientWater(private val k: RenderKit) {
         val LENGTH = floatArrayOf(640f, 350f, 165f, 82f)
         val SIZE = floatArrayOf(44f, 15f, 4.6f, 1.6f)
         val WAVE_SPEED = floatArrayOf(0.85f, 1.15f, 1.7f, 2.4f)
-        private val TURN = floatArrayOf(0.42f, -0.50f, 0.15f, 0.85f)
+        val TURN = floatArrayOf(0.42f, -0.50f, 0.15f, 0.85f)
         val WAVE_X = FloatArray(WAVES) { 6.2832f / LENGTH[it] * sin(TURN[it]) }
         val WAVE_Z = FloatArray(WAVES) { 6.2832f / LENGTH[it] * cos(TURN[it]) }
-        const val STREAK_U = 128
-        const val STREAK_V = 480
-        const val WEB = 256
+        const val LEVELS = 6
+        const val SEGMENTS = 1400
+        const val STREAKS = 620
+        const val STEPS = 6
+        const val NET = 256
         const val CELLS = 6
         const val SPARKS = 420
         const val DISCS = 12
