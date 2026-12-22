@@ -50,7 +50,7 @@ internal class NightSky(private val k: RenderKit) {
         val warmth = if (f.liveColors) .5f + .5f * sin(time * .39f) else 0f
         shaders(f)
         ink.shader = sky
-        c.drawRect(0f, h * .12f, 1000f, h * .8f, ink)
+        c.drawRect(0f, h * SKY_TOP, 1000f, h * .8f, ink)
         ink.shader = null
         // Dusk is nearly over behind the right-hand peaks.
         k.glow(c, k.glowB, 760f + f.shiftX(.2f), h * .765f, 640f, h * .15f, ((88 + warmth * 74) * glow).toInt(), RenderKit.Mode.SCREEN)
@@ -77,9 +77,9 @@ internal class NightSky(private val k: RenderKit) {
         val key = ((f.c0.toLong() * 31 + f.c1) * 31 + f.c2) * 31 + f.h.toBits()
         if (sky != null && key == skyKey) return
         skyKey = key
-        sky = LinearGradient(0f, f.h * .12f, 0f, f.h * .78f,
-            intArrayOf(alpha(f.c0, 0), mix(f.c0, f.c1, .1f), mix(f.c0, f.c1, .27f), mix(f.c0, f.c1, .52f)),
-            floatArrayOf(0f, .4f, .74f, 1f), Shader.TileMode.CLAMP)
+        sky = LinearGradient(0f, f.h * SKY_TOP, 0f, f.h * .78f,
+            intArrayOf(alpha(f.c0, 0), mix(f.c0, f.c1, .12f), mix(f.c0, f.c1, .27f), mix(f.c0, f.c1, .52f)),
+            floatArrayOf(0f, .3f, .66f, 1f), Shader.TileMode.CLAMP)
         val air = mix(f.c0, f.c1, .42f)
         floor = LinearGradient(0f, f.h * .74f, 0f, f.h, intArrayOf(alpha(air, 0), air, mix(f.c0, f.c1, .12f), f.c0),
             floatArrayOf(0f, .12f, .5f, 1f), Shader.TileMode.CLAMP)
@@ -122,7 +122,7 @@ internal class NightSky(private val k: RenderKit) {
             val y = h * RIVER_Y + u * sn + v * cs + f.shiftY(.2f + .6f * depth)
             if (x !in 0f..1000f || y !in 0f..h * .78f) continue
             val hidden = river.dust(u, v / fit)
-            val light = (.16f + .62f * fraction(i * 19 + 5).pow(3f)) * (1f - .85f * hidden) * (.85f + .15f * sin(time * 2.3f + i))
+            val light = (.24f + .7f * fraction(i * 19 + 5).pow(4f)) * (1f - .85f * hidden) * (.85f + .15f * sin(time * 2.3f + i))
             star(x, y, light, if (i % 6 == 0) 2 else if (i % 4 == 0) 1 else 0)
         }
         sparks.sort()
@@ -145,7 +145,7 @@ internal class NightSky(private val k: RenderKit) {
         // Interpolate in the world, then divide by distance.
         val x = (690f * far * (1f - p) - 960f * close * p) / z
         // The paths spread out from one radiant beyond the upper right corner.
-        val lane = (i * .118f - .315f) * f.h
+        val lane = (i * 3 % METEORS * .092f - .3f) * f.h
         val y = (lane * .5f * far * (1f - p) + lane * 1.16f * close * p) / z
         near = close / z
         px = 500f + x
@@ -159,14 +159,14 @@ internal class NightSky(private val k: RenderKit) {
         embers.start()
         for (i in 0 until METEORS) {
             val chance = fraction((i + 380) xor f.seed)
-            val phase = (time * (.13f + .13f * chance) + i * .367f + .19f) % 1f
+            val phase = (time * (.11f + .11f * chance) + i * .383f + .3f) % 1f
             val p = phase * 1.12f
             val burn = smooth(phase * 6f) * smooth((1f - phase) * 5f) * glow
             if (burn <= .01f) continue
             val sound = f.audio(.12f + i * .17f)
             // Air catches it late, so the flare peaks two thirds of the way down.
             val flare = 1f + .5f * exp(-(phase - .66f) * (phase - .66f) * 60f)
-            val reach = (.13f + .1f * chance) * (1f + f.depth * 1.5f + .7f * sound) * pace.pow(.4f)
+            val reach = (.19f + .13f * chance) * (8.4f.pow(f.depth) + .7f * sound) * pace.pow(.4f)
             val cool = i % 2 == 0
             val hot = if (cool) f.c1 else f.c2
             val trail = mix(if (cool) f.c2 else f.c1, f.c2, warmth * .8f)
@@ -179,8 +179,8 @@ internal class NightSky(private val k: RenderKit) {
                 val dx = x - px; val dy = y - py
                 val n = 1f / sqrt(dx * dx + dy * dy).coerceAtLeast(1e-4f)
                 val round = if (row == 0) .15f else if (row == 1) .8f else 1f
-                val half = (2f + 15f * near.pow(1.4f)) * (1f - s).pow(.8f) * round * (.8f + .3f * flare * burn)
-                val fade = (1f - s).pow(1.7f) * burn
+                val half = (3f + 22f * near.pow(1.4f)) * (1f - s).pow(.8f) * round * (.8f + .3f * flare * burn)
+                val fade = (1f - s).pow(1.5f) * burn
                 for (col in 0 until TAIL_COLS) {
                     val across = ACROSS[col]
                     val at = row * TAIL_COLS + col
@@ -339,7 +339,8 @@ internal class NightSky(private val k: RenderKit) {
     }
 
     private companion object {
-        const val METEORS = 5
+        const val SKY_TOP = .26f
+        const val METEORS = 7
         const val TAIL_COLS = 7
         const val TAIL_ROWS = 26
         const val EMBERS = 22
@@ -375,7 +376,7 @@ internal class NightSkyRiver {
     fun draw(canvas: Canvas, f: Frame, slope: Float, strength: Float, warmth: Float) {
         val next = ((f.c0.toLong() * 31 + f.c1) * 31 + f.c2) * 31 + f.seed
         if (glow.ensure(W, H) or dust.ensure(W, H) || next != key) { key = next; bake(f) }
-        val half = width(f) * SPREAD
+        val wide = width(f)
         val degrees = atan(slope) * 180f / PI.toFloat()
         for (layer in 0..1) {
             val depth = if (layer == 0) .22f else .62f
@@ -383,6 +384,7 @@ internal class NightSkyRiver {
             canvas.translate(500f + f.shiftX(depth), f.h * CENTER + f.shiftY(depth))
             canvas.rotate(degrees)
             paint.alpha = ((if (layer == 0) 215f + 40f * warmth else 235f) * strength.coerceAtMost(1f)).toInt()
+            val half = wide * if (layer == 0) SPREAD else DUST_SPREAD
             (if (layer == 0) glow else dust).draw(canvas, -LENGTH / 2f, -half, LENGTH / 2f, half, paint)
             canvas.restore()
         }
@@ -393,7 +395,8 @@ internal class NightSkyRiver {
     fun dust(u: Float, v: Float): Float {
         if (lane.isEmpty()) return 0f
         val x = ((u / LENGTH + .5f) * W).toInt().coerceIn(0, W - 1)
-        val y = ((v / SPREAD * .5f + .5f) * H).toInt().coerceIn(0, H - 1)
+        val y = ((v / DUST_SPREAD * .5f + .5f) * H).toInt()
+        if (y !in 0 until H) return 0f
         return lane[y * W + x]
     }
 
@@ -404,9 +407,10 @@ internal class NightSkyRiver {
         val core = mix(mix(f.c2, f.c1, .22f), Color.WHITE, .42f)
         val pink = mix(f.c1, f.c2, .5f)
         val shade = mix(f.c0, Color.BLACK, .25f)
-        for (y in 0 until H) for (x in 0 until W) {
+        for (layer in 0..1) for (y in 0 until H) for (x in 0 until W) {
+            val spread = if (layer == 0) SPREAD else DUST_SPREAD
             val u = (x / (W - 1f) - .5f) * LENGTH / 330f
-            val v = (y / (H - 1f) * 2f - 1f) * SPREAD
+            val v = (y / (H - 1f) * 2f - 1f) * spread
             val bend = (noise.sample(u * .9f + 4f, 2f) - .5f) * .5f
             val warpX = noise.fractal(u * 1.7f + 9f, v * 1.7f + 3f) - .5f
             val warpY = noise.fractal(u * 1.7f + 27f, v * 1.7f + 13f) - .5f
@@ -414,17 +418,20 @@ internal class NightSkyRiver {
             val off = v - bend
             // The bulge swells where the band passes between the label rows.
             val bulge = exp(-(u - .55f) * (u - .55f) * .55f)
-            val body = exp(-off * off * (3.6f - 1.7f * bulge))
+            val body = exp(-off * off * (4f - 1.7f * bulge))
             val light = (body * (.16f + 1.5f * (puff - .28f).coerceAtLeast(0f)) * (.62f + .75f * bulge)).coerceIn(0f, 1f)
-            val fade = smooth((1f - abs(v) / SPREAD) * 3f)
-            val warm = (exp(-off * off * 11f) * (.35f + .65f * bulge)).coerceIn(0f, 1f)
-            val hue = mix(mix(blue, pink, smooth((noise.sample(u * 1.9f + 40f, v * 2f) - .55f) * 3f) * .5f), core, warm)
+            val fade = smooth((1f - abs(v) / spread) * 3f)
             val at = y * W + x
-            glow.pixels[at] = alpha(hue, (235 * light * fade).toInt())
+            if (layer == 0) {
+                val warm = (exp(-off * off * 11f) * (.35f + .65f * bulge)).coerceIn(0f, 1f)
+                val hue = mix(mix(blue, pink, smooth((noise.sample(u * 1.9f + 40f, v * 2f) - .55f) * 3f) * .5f), core, warm)
+                glow.pixels[at] = alpha(hue, (235 * light * fade).toInt())
+                continue
+            }
             // Dark lanes run along the spine and send ragged fingers out across it.
             val vein = 1f - abs(2f * noise.fractal(u * 1.15f + warpY * 2.1f + 60f, v * 2.7f + warpX * 2.1f + 5f) - 1f)
             val spine = exp(-(off - .1f + warpX * .7f) * (off - .1f + warpX * .7f) * 26f)
-            val dark = (smooth((vein - .74f) * 5f) * .75f * exp(-off * off * 3.2f) + spine * smooth((puff - .3f) * 3.4f) * .95f).coerceIn(0f, 1f)
+            val dark = (smooth((vein - .76f) * 5f) * .55f * exp(-off * off * 3.2f) + spine * smooth((puff - .34f) * 3.2f) * .85f).coerceIn(0f, 1f)
             lane[at] = dark * fade
             dust.pixels[at] = alpha(shade, (225 * dark * fade).toInt())
         }
@@ -439,8 +446,9 @@ internal class NightSkyRiver {
     companion object {
         const val CENTER = .44f
         private const val LENGTH = 2300f
-        private const val SPREAD = 1.5f
+        private const val SPREAD = 1.28f
+        private const val DUST_SPREAD = .92f
         private const val W = 340
-        private const val H = 150
+        private const val H = 128
     }
 }

@@ -32,8 +32,9 @@ internal class OrbitSkyline(private val orbit: OrbitKit) {
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
     private val blade = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT }
     private val path = Path()
-    private val grass = Array(SHADES) { FloatArray(BLADES * 8) }
-    private val filled = IntArray(SHADES)
+    // Cool shades first, then the same shades for blades that catch the embers of the low arm.
+    private val grass = Array(SHADES * 2) { FloatArray(BLADES * 8) }
+    private val filled = IntArray(SHADES * 2)
     private var shaderKey = 0L
     private var shaderHeight = 0f
     private var air: Shader? = null
@@ -51,15 +52,15 @@ internal class OrbitSkyline(private val orbit: OrbitKit) {
         shaders(f, eyeLine)
 
         ink.shader = air
-        canvas.drawRect(0f, 0f, 1000f, horizon + 40f, ink)
+        canvas.drawRect(0f, 0f, 1000f, horizon + 4f, ink)
         orbit.stars(canvas, f, 230, 0f, horizon, .1f)
         ring.place(f, focal)
         ring.draw(canvas, k, f, camera, glow)
 
         // Air near the horizon scatters the light of the low arm.
         val low = f.shiftX(.4f)
-        k.glow(canvas, k.glowA, 700f + low, horizon, 760f, h * .085f, (92 * glow).toInt(), RenderKit.Mode.SCREEN)
-        k.glow(canvas, k.glowB, 930f + low, horizon - h * .02f, 520f, h * .06f, (88 * glow).toInt(), RenderKit.Mode.SCREEN)
+        k.glow(canvas, k.glowA, 560f + low, horizon, 720f, h * .055f, (80 * glow).toInt(), RenderKit.Mode.SCREEN)
+        k.glow(canvas, k.glowB, 900f + low, horizon - h * .012f, 520f, h * .052f, (150 * glow).toInt(), RenderKit.Mode.SCREEN)
         city.draw(canvas, f, camera, focal, horizon, ring, glow)
         ink.shader = haze
         ink.alpha = (255 * (.35f + .65f * glow)).toInt()
@@ -78,16 +79,17 @@ internal class OrbitSkyline(private val orbit: OrbitKit) {
         if (air != null && key == shaderKey && f.h == shaderHeight) return
         shaderKey = key
         shaderHeight = f.h
-        val deep = mix(f.c0, Color.BLACK, .35f)
-        air = LinearGradient(0f, f.h * .2f, 0f, eyeLine,
-            intArrayOf(alpha(deep, 255), mix(f.c0, f.c1, .06f), mix(f.c0, f.c1, .2f), mix(f.c0, f.c1, .46f)),
-            floatArrayOf(0f, .4f, .76f, 1f), Shader.TileMode.CLAMP)
+        // Most of the sky is left at the ground color, which is close to black on an OLED panel.
+        val night = mix(f.c0, Color.BLACK, .5f)
+        air = LinearGradient(0f, 0f, 0f, eyeLine,
+            intArrayOf(night, night, mix(f.c0, f.c1, .05f), mix(f.c0, f.c1, .17f), mix(f.c0, f.c1, .4f)),
+            floatArrayOf(0f, .6f, .78f, .92f, 1f), Shader.TileMode.CLAMP)
         val mist = mix(f.c1, Color.WHITE, .3f)
         haze = LinearGradient(0f, eyeLine - f.h * .06f, 0f, eyeLine + f.h * .035f,
             intArrayOf(alpha(mist, 0), alpha(mist, 34), alpha(mist, 92), alpha(mist, 40), alpha(mist, 0)),
             floatArrayOf(0f, .4f, .63f, .78f, 1f), Shader.TileMode.CLAMP)
-        hill = LinearGradient(0f, f.h * .8f, 0f, f.h * .94f,
-            mix(f.c0, f.c1, .11f), mix(f.c0, Color.BLACK, .55f), Shader.TileMode.CLAMP)
+        hill = LinearGradient(0f, f.h * .86f, 0f, f.h * .97f,
+            mix(f.c0, f.c1, .17f), mix(f.c0, Color.BLACK, .55f), Shader.TileMode.CLAMP)
     }
 
     /** Beads that have left the ring drift between the lens and the city, far out of focus. */
@@ -105,13 +107,16 @@ internal class OrbitSkyline(private val orbit: OrbitKit) {
             val opacity = smooth(life * 6f) * smooth((1f - life) * 2.2f) * glow
             val tint = when (i % 5) { 0, 3 -> f.c2; 1 -> mix(f.c2, Color.WHITE, .6f); 2 -> mix(f.c1, Color.WHITE, .55f); else -> f.c1 }
             val size = .55f + near
-            lens.draw(canvas, k, i % 5, tint, x, y, 3.2f * size, 2f + near * near * 17f, (225 * opacity).toInt())
+            lens.draw(canvas, k, i % 5, tint, x, y, 4.6f * size, 1f + near * near * 14f, (255 * opacity).toInt())
         }
     }
 
-    private fun crest(u: Float, h: Float, near: Boolean) = if (near)
-        h * (.845f + .105f * smooth(u * .92f + .06f) + .006f * sin(u * 9f + 1f))
-    else h * (.915f - .034f * smooth((u - .3f) * 1.5f) + .004f * sin(u * 7f))
+    private fun crest(u: Float, h: Float, near: Boolean): Float {
+        // On short screens the hill steps back, or it would cover the whole town.
+        val low = .045f * (1f - (h / 1900f).coerceAtMost(1f))
+        return if (near) h * (low + .872f + .07f * smooth(u * 1.05f + .06f) + .005f * sin(u * 9f + 1f))
+        else h * (low + .93f - .022f * smooth((u - .3f) * 1.5f) + .003f * sin(u * 7f))
+    }
 
     private fun hills(canvas: Canvas, f: Frame, glow: Float) {
         val h = f.h
@@ -142,14 +147,15 @@ internal class OrbitSkyline(private val orbit: OrbitKit) {
         val count = (total * (.45f + .55f * f.detail)).toInt()
         val fit = minOf(1f, f.h / 1500f).pow(.6f) * if (near) 1f else .42f
         for (i in 0 until count) {
-            val slope = fraction(i * 7 + 5).pow(1.7f)
+            val slope = fraction(i * 7 + 5).pow(1.5f)
             val u = fraction(i * 13 + if (near) 1 else 401) * 1.16f - .08f
             val x = u * 1000f + dx * (1f + slope * .3f)
-            val y = crest(u, f.h, near) + slope * f.h * .085f + dy + 3f
+            val y = crest(u, f.h, near) + slope * f.h * .06f + dy + 3f
             val gust = sin(u * 7f - drift * 1.1f + slope * 2f) + .45f * sin(u * 23f - drift * 2.3f + i)
-            val tall = (15f + 21f * fraction(i * 11 + 9) + 20f * slope) * fit
-            val lean = (.26f + .2f * (fraction(i * 5 + 2) - .5f) + .17f * gust * f.amount) * tall
-            val shade = ((1f - slope * 1.5f) * 3.1f + fraction(i * 3 + 8) * 1.2f - .5f).toInt().coerceIn(0, SHADES - 1)
+            val tall = (17f + 21f * fraction(i * 11 + 9) + 22f * slope) * fit
+            val lean = (.6f + .5f * (fraction(i * 5 + 2) - .5f) + .2f * gust * f.amount) * tall
+            val shade = ((1f - slope * 1.5f) * 3.1f + fraction(i * 3 + 8) * 1.2f - .5f).toInt().coerceIn(0, SHADES - 1) +
+                if (fraction(i * 19 + 3) < (u - .3f) * .95f) SHADES else 0
             val at = filled[shade]
             if (at + 8 > grass[shade].size) continue
             val into = grass[shade]
@@ -158,10 +164,11 @@ internal class OrbitSkyline(private val orbit: OrbitKit) {
             into[at + 4] = midX; into[at + 5] = midY; into[at + 6] = x + lean; into[at + 7] = y - tall
             filled[shade] = at + 8
         }
-        blade.strokeWidth = if (near) 1.7f else 1.1f
-        for (shade in 0 until SHADES) {
-            val rim = shade / (SHADES - 1f)
-            blade.color = mix(mix(f.c0, Color.BLACK, .3f), mix(f.c1, f.c2, .22f), (.06f + .46f * rim * rim) * (.3f + .7f * glow))
+        blade.strokeWidth = if (near) 1.25f else 1f
+        for (shade in 0 until SHADES * 2) {
+            val rim = shade % SHADES / (SHADES - 1f)
+            val light = if (shade < SHADES) mix(f.c1, Color.WHITE, .15f) else mix(f.c2, Color.WHITE, .12f)
+            blade.color = mix(mix(f.c0, Color.BLACK, .3f), light, (.08f + .72f * rim * rim) * (.3f + .7f * glow))
             canvas.drawLines(grass[shade], 0, filled[shade], blade)
         }
     }
@@ -173,8 +180,8 @@ internal class OrbitSkyline(private val orbit: OrbitKit) {
     }
 
     private companion object {
-        const val EYE_LINE = .748f
-        const val BLADES = 1500
+        const val EYE_LINE = .714f
+        const val BLADES = 2400
         const val SHADES = 5
     }
 }
@@ -185,6 +192,8 @@ internal class SkylineRing {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val beads = SparkBatch(BEADS, TINTS * SIZES)
     private val red = FloatArray(RADIAL); private val green = FloatArray(RADIAL); private val blue = FloatArray(RADIAL)
+    // The same profile without its fine tracks, as rough water sees it.
+    private val broad = FloatArray(RADIAL * 3)
     private val streaks = FloatArray(STREAKS) { fraction(it * 71 + 5) }
     private val tints = IntArray(TINTS)
     private var paletteKey = 0L
@@ -197,13 +206,12 @@ internal class SkylineRing {
     fun place(f: Frame, focal: Float) {
         val sweep = f.composition
         val wide = (1000f / focal).pow(.62f)
-        val tilt = .7f + .2f * sweep + (.05f * f.offsetY + .03f * f.offsetX) * f.amount + .05f * f.variation(311)
-        cx = (1070f + 520f * sweep + 200f * f.variation(77)) * wide
-        cy = 966f + 290f * sweep
-        cz = 1440f
-        ax = SIZE * wide; ay = SIZE * (.153f + .1f * sweep)
-        // The near side is skewed to the right, so the low arm runs off past the city.
-        bx = SIZE * (-.59f + .1f * f.offsetX * f.amount) * wide
+        val tilt = .885f + .16f * sweep + (.05f * f.offsetY + .03f * f.offsetX) * f.amount + .05f * f.variation(311)
+        cx = (824f + 460f * sweep + 200f * f.variation(77)) * wide
+        cy = 1392f + 150f * sweep
+        cz = 2161f
+        ax = SIZE * wide; ay = SIZE * (.117f + .12f * sweep)
+        bx = SIZE * (-.04f + .1f * f.offsetX * f.amount) * wide
         by = SIZE * sin(tilt); bz = SIZE * cos(tilt)
         profile(f)
     }
@@ -222,9 +230,9 @@ internal class SkylineRing {
             val broad = fraction(i / 5 * 13 + 1)
             val groove = .22f + .78f * fine * (.5f + .5f * broad)
             val inner = band(s, .02f, .1f, .05f) * .2f * groove
-            val coals = (band(s, .1f, .345f, .05f) * 1.25f + band(s, .46f, .67f, .035f) * 1.4f) * groove
-            val core = band(s, .37f, .415f, .025f) * (.55f + .75f * fine)
-            val fringe = band(s, .34f, .47f, .03f) * (.3f + .8f * fine) * .95f
+            val coals = (band(s, .1f, .345f, .05f) * 1.05f + band(s, .46f, .67f, .035f) * 1.1f) * groove
+            val core = band(s, .375f, .403f, .022f) * (.55f + .75f * fine)
+            val fringe = band(s, .34f, .47f, .03f) * (.25f + .75f * fine) * .78f
             val glint = if (fine > .9f) band(s, .16f, .66f, .04f) * .9f else 0f
             val dust = band(s, .71f, .84f, .05f) * .34f * groove * (1.2f - s)
             fun sum(shift: Int): Float {
@@ -233,6 +241,13 @@ internal class SkylineRing {
                     part(frost, fringe) + part(f.c1, inner + dust)
             }
             red[i] = sum(16); green[i] = sum(8); blue[i] = sum(0)
+        }
+        broad.fill(0f)
+        for (i in 0 until RADIAL) for (n in -4..4) {
+            val from = (i + n).coerceIn(0, RADIAL - 1)
+            broad[i * 3] += red[from] / 9f
+            broad[i * 3 + 1] += green[from] / 9f
+            broad[i * 3 + 2] += blue[from] / 9f
         }
         tints[0] = Color.WHITE; tints[1] = frost; tints[2] = f.c1; tints[3] = amber; tints[4] = f.c2
     }
@@ -247,15 +262,18 @@ internal class SkylineRing {
             val c = cos(angle); val s = sin(angle)
             val dx = c * ax + s * bx; val dy = c * ay + s * by; val dz = s * bz
             // Far arcs sink into the air. Close ones come apart into the beads drawn below.
-            val far = smooth((s + .1f) * 1.1f)
-            val close = smooth((-s - .05f) * 1.15f)
-            val strength = glow * (1f - .3f * far - .5f * close)
+            val far = smooth((c + .55f) * .8f) * smooth(s * 3f)
+            val close = smooth(-s * 1.1f) * smooth((c + .75f) * 1.1f)
+            // The hook faces the light; the sheet dims as it turns edge-on.
+            val strength = glow * (1.08f - .72f * far - .4f * close)
             for (i in 0 until RADIAL) {
                 val r = INNER + (OUTER - INNER) * i / (RADIAL - 1)
                 val at = j * RADIAL + i
-                mesh.px[at] = cx + dx * r; mesh.py[at] = cy + dy * r; mesh.pz[at] = cz + dz * r
+                mesh.px[at] = cx + dx * r; mesh.py[at] = cy + dy * r + bank(r, c, s, turn); mesh.pz[at] = cz + dz * r
                 val streak = streak(angle * 2.3f - turn * .5f * r.pow(-1.4f) + fraction(i / 2 * 19) * 40f)
-                val light = strength * (.42f + .75f * streak)
+                // On the low arm the outer tracks go first.
+                val solid = 1f - close * smooth((i / (RADIAL - 1f) - .42f) * 4.5f) * .9f
+                val light = strength * (.42f + .75f * streak) * solid
                 mesh.colors[at] = -0x1000000 or (Light3.shoulder(red[i] * light) shl 16) or
                     (Light3.shoulder(green[i] * light) shl 8) or Light3.shoulder(blue[i] * light)
             }
@@ -266,6 +284,10 @@ internal class SkylineRing {
         k.reset(paint)
         beads(canvas, k, f, camera, turn, glow)
     }
+
+    /** The sheet is not flat: it banks into the hook and carries slow swells along the tracks. */
+    private fun bank(r: Float, c: Float, s: Float, turn: Float) =
+        SIZE * ((r - .74f) * (.2f * smooth(-c) - .1f * smooth(c)) + .011f * sin(r * 21f + c * 4f + s * 3f - turn * .5f))
 
     private fun streak(at: Float): Float {
         val left = floor(at)
@@ -281,16 +303,16 @@ internal class SkylineRing {
         for (i in 0 until count) {
             val pick = fraction(i * 5 + 1 xor f.seed)
             // Most beads belong to the outer dust, which has no solid tracks under it.
-            val s = if (i % 5 < 3) .69f + .5f * pick.pow(1.35f) else .14f + .54f * pick
+            val s = if (i % 5 < 3) .64f + .52f * pick.pow(1.4f) else .14f + .54f * pick
             val lane = floor(s * LANES) / LANES
             val r = INNER + (OUTER - INNER) * lane
             val u = (fraction(i * 11 + 4 xor f.seed) + turn * .0135f * r.pow(-1.4f) * (.92f + .16f * fraction(i * 3 + 2))) % 1f
             val angle = FROM + SPAN * u
             val c = cos(angle); val sn = sin(angle)
             // The sheet has a little thickness, and frays where it passes the city.
-            val fray = smooth((-sn - .2f) * 1.2f)
-            val lift = (fraction(i * 23 + 9) - .5f) * (12f + 130f * fray * (s - .3f).coerceAtLeast(0f))
-            if (!camera.project(cx + (c * ax + sn * bx) * r, cy + (c * ay + sn * by) * r + lift, cz + sn * bz * r, 80f)) continue
+            val fray = smooth(-sn * 1.1f) * smooth((c + .8f) * 1.1f)
+            val lift = (fraction(i * 23 + 9) - .5f) * (12f + 210f * fray * (s - .25f).coerceAtLeast(0f))
+            if (!camera.project(cx + (c * ax + sn * bx) * r, cy + (c * ay + sn * by) * r + bank(r, c, sn, turn) + lift, cz + sn * bz * r, 80f)) continue
             if (camera.x !in -10f..1010f || camera.y < -10f) continue
             val roll = fraction(i * 29 + 6)
             val tint = when {
@@ -300,8 +322,8 @@ internal class SkylineRing {
             }
             val outer = 1f - smooth((s - .8f) * 2.4f) * .55f
             val twinkle = .75f + .25f * sin(turn * 2.2f + i)
-            val size = (camera.scale * (1.1f + 2.7f * roll * roll) * (.8f + .5f * fray) * outer * twinkle)
-            val level = when { size < .55f -> 0; size < .95f -> 1; size < 1.5f -> 2; size < 2.4f -> 3; size < 3.6f -> 4; else -> 5 }
+            val size = camera.scale * (1.5f + 3.1f * roll * roll) * (1f + 1.5f * fray) * outer * twinkle
+            val level = when { size < .5f -> 0; size < .9f -> 1; size < 1.5f -> 2; size < 2.4f -> 3; size < 3.7f -> 4; size < 5.4f -> 5; else -> 6 }
             beads.add(camera.x, camera.y, tint * SIZES + level)
         }
         beads.sort()
@@ -327,25 +349,26 @@ internal class SkylineRing {
         val s = (hypot(u, v) - INNER) / (OUTER - INNER)
         if (s <= 0f || s >= .999f) return
         val i = (s * (RADIAL - 1)).toInt()
-        into[0] += red[i] * weight; into[1] += green[i] * weight; into[2] += blue[i] * weight
+        for (c in 0..2) into[c] += broad[i * 3 + c] * weight
     }
 
     private companion object {
         const val RAD = (PI / 180).toFloat()
-        const val FROM = 44f * RAD
-        const val SPAN = 292f * RAD
-        const val SIZE = 1760f
-        const val INNER = .34f
-        const val OUTER = 1.22f
+        const val FROM = 5f * RAD
+        const val SPAN = 340f * RAD
+        const val SIZE = 1797f
+        const val INNER = .488f
+        const val OUTER = 1.148f
         const val RADIAL = 176
-        const val ANGULAR = 58
-        const val BEADS = 5600
-        const val LANES = 118f
+        const val ANGULAR = 66
+        const val BEADS = 7600
+        const val LANES = 86f
         const val STREAKS = 256
         const val TINTS = 5
-        const val SIZES = 6
-        val WIDTHS = floatArrayOf(1f, 1.5f, 2.3f, 3.6f, 5.6f, 8f)
-        val ALPHAS = intArrayOf(120, 170, 205, 225, 215, 170)
+        const val SIZES = 7
+        // The largest are out of focus: wide and thin.
+        val WIDTHS = floatArrayOf(1.1f, 1.7f, 2.5f, 3.7f, 5.4f, 8.5f, 15f)
+        val ALPHAS = intArrayOf(120, 170, 205, 225, 215, 150, 74)
     }
 }
 

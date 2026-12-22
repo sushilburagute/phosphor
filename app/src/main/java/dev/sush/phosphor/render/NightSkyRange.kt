@@ -73,7 +73,9 @@ internal class NightSkyRange(private val layer: Int) {
                 val lambert = (facing[at] * lx + rising[at] * ly + .55f * lz) / sqrt(d + lz * lz)
                 if (lambert > 0f) sum += lights[n * 4 + 2] * lambert / (1f + d / (reach * reach) * 2.4f)
             }
-            val v = (sum * catches[at]).coerceAtMost(1f)
+            val bright = sum * catches[at]
+            // Roll off, so snow under a close meteor keeps its shape.
+            val v = .72f * bright / (.62f + bright)
             if (v > .004f) any = true
             flash.pixels[at] = -0x1000000 or ((red * v).toInt() shl 16) or ((green * v).toInt() shl 8) or (blue * v).toInt()
         }
@@ -106,7 +108,10 @@ internal class NightSkyRange(private val layer: Int) {
                 var peak = 0f
                 for (s in summits.indices step 3) {
                     val px = summits[s] + 90f * (fraction(f.seed xor s * 7 + layer) - .5f) * if (f.seed == 0) 0f else 1f
-                    val ex = wx - px + warp * 60f
+                    // Wide lenses see past the last summit, so the chain repeats with new heights.
+                    val run = wx - px + warp * 60f
+                    val tile = Math.round(run / CHAIN)
+                    val ex = run - tile * CHAIN
                     // Alternate summits stand forward and back, so their flanks interlock.
                     val ez = wz + warp2 * 60f + ((s / 3) % 3 - 1) * 34f
                     // Three aretes and three faces make a horn rather than a cone.
@@ -114,7 +119,8 @@ internal class NightSkyRange(private val layer: Int) {
                     val dist = sqrt(ex * ex + ez * ez) * (1f + .2f * cos(turn)) / summits[s + 2]
                     if (dist < 1f) {
                         val fall = 1f - dist
-                        peak = max(peak, summits[s + 1] * fall * (.62f + .38f * fall))
+                        val grown = if (tile == 0) 1f else .62f + .38f * fraction(tile * 41 + s + layer)
+                        peak = max(peak, grown * summits[s + 1] * fall * (.62f + .38f * fall))
                     }
                 }
                 val fine = SCALE[layer]
@@ -127,7 +133,7 @@ internal class NightSkyRange(private val layer: Int) {
                     amp *= .5f; freq *= 2.07f
                 }
                 val hills = .17f * smooth(1f - abs(d) * .9f) * noise.sample(wx * .008f + 50f, wz * .01f)
-                field[z * COLS + x] = rise * (peak * (.7f + .5f * sum) + sum * (.1f + .16f * peak) + hills)
+                field[z * COLS + x] = rise * (peak * (.8f + .3f * sum) + sum * (.1f + .06f * peak) + hills)
             }
         }
         val shade = IntArray(COLS * SLICES)
@@ -227,9 +233,9 @@ internal class NightSkyRange(private val layer: Int) {
 
     private fun tint(f: Frame) {
         val pixels = IntArray(COLS * rows)
-        val moon = mix(f.c1, Color.WHITE, .5f)
-        val rock = mix(mix(f.c1, Color.WHITE, .12f), Color.BLACK, .42f)
-        val white = mix(f.c1, Color.WHITE, .82f)
+        val moon = mix(f.c1, Color.WHITE, .62f)
+        val rock = mix(mix(f.c1, Color.WHITE, .22f), Color.BLACK, .5f)
+        val white = mix(f.c1, Color.WHITE, .94f)
         val air = mix(f.c0, f.c1, AIR_TONE[layer])
         val ambient = mix(f.c0, f.c1, .5f)
         val body = FloatArray(6); val lit = FloatArray(6); val fill = FloatArray(3); val far = FloatArray(3)
@@ -256,7 +262,9 @@ internal class NightSkyRange(private val layer: Int) {
                     val light = 255f * base * (fill[c] + key * lit[c] + glow * glow * lit[c + 3])
                     out = out shl 8 or Light3.shoulder(light + (far[c] - light) * mist)
                 }
-                pixels[at] = (if (y == skyline[x]) edge[x] shl 24 else -0x1000000) or out
+                // The cut at the bottom dissolves into the fog floor.
+                val solid = (255 * smooth((rows - 1f - y) / (rows * .13f))).toInt()
+                pixels[at] = ((if (y == skyline[x]) minOf(edge[x], solid) else solid) shl 24) or out
             }
         }
         checkNotNull(bitmap).setPixels(pixels, 0, COLS, 0, 0, COLS, rows)
@@ -272,8 +280,9 @@ internal class NightSkyRange(private val layer: Int) {
         const val LEFT = -110f
         const val STEP = 1.25f
         const val COLS = 976
-        const val SLICES = 150
+        const val SLICES = 132
         const val PERSPECTIVE = .24f
+        const val CHAIN = 1180f
         const val GLOW_W = 122
         const val GLOW_H = 34
         // Far, middle and near ranges. Screen heights are shares of the canvas height.
@@ -285,7 +294,7 @@ internal class NightSkyRange(private val layer: Int) {
         val AIR = floatArrayOf(.3f, .14f, .03f)
         val AIR_TONE = floatArrayOf(.52f, .42f, .26f)
         val MOON = floatArrayOf(1.05f, .95f, .5f)
-        val DUSK = floatArrayOf(.8f, .62f, .26f)
+        val DUSK = floatArrayOf(1.05f, .85f, .34f)
         // Summits as x, height and radius. Each range leaves a gap the next one can be seen through.
         val SUMMITS = arrayOf(
             floatArrayOf(-470f, .7f, 210f, -285f, .5f, 170f, -90f, .74f, 190f, 78f, 1f, 260f, 255f, .62f, 180f, 420f, .5f, 170f, 560f, .72f, 220f),
