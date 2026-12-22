@@ -1,16 +1,15 @@
 package dev.sush.phosphor.render
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 
 /**
- * A cloth surface: a [Surface3] plus texture coordinates, so threads and print screens are
- * shaded by the same vertices as the fabric. Fade the border vertices to alpha 0 for a smooth
- * outline; a wider fade reads as lens blur.
+ * A [Surface3] that can paint a range of its rows, so one sheet can pass behind and in front of
+ * another. Fade the border vertices to alpha 0 for a smooth outline; a wider fade reads as lens blur.
  */
 internal class SilkMesh(cols: Int, rows: Int) {
     val surface = Surface3(cols, rows)
-    val texs = FloatArray(surface.count * 2)
     private val perRow = (cols - 1) * 6
     private val indices = ShortArray(perRow * (rows - 1))
 
@@ -29,17 +28,15 @@ internal class SilkMesh(cols: Int, rows: Int) {
         for (at in 0 until count) if (nz[at] > 0f) { nx[at] = -nx[at]; ny[at] = -ny[at]; nz[at] = -nz[at] }
     }
 
-    /**
-     * Rows [from] until [to], with the paint's shader sampled at [texs] and multiplied by [colors].
-     * Canvases without meshes get the plain shading, or nothing when [overlay] is set.
-     */
-    fun draw(canvas: Canvas, paint: Paint, colors: IntArray = surface.colors, from: Int = 0,
-             to: Int = surface.rows - 1, overlay: Boolean = false) {
+    /** Paint the cells between rows [from] and [to] with the vertex colors. */
+    fun draw(canvas: Canvas, paint: Paint, from: Int = 0, to: Int = surface.rows - 1) {
         if (to <= from) return
+        paint.shader = null
+        paint.color = Color.WHITE
         if (canvas.supportsVertices()) {
-            canvas.drawVertices(Canvas.VertexMode.TRIANGLES, surface.screen.size, surface.screen, 0,
-                if (paint.shader != null) texs else null, 0, colors, 0, indices, from * perRow, (to - from) * perRow, paint)
-        } else if (!overlay) {
+            canvas.drawVertices(Canvas.VertexMode.TRIANGLES, surface.screen.size, surface.screen, 0, null, 0,
+                surface.colors, 0, indices, from * perRow, (to - from) * perRow, paint)
+        } else {
             for (at in 0 until surface.count) surface.hidden[at] = at / surface.cols !in from..to
             surface.draw(canvas, paint)
         }

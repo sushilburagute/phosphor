@@ -12,6 +12,8 @@ import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -27,6 +29,8 @@ internal class SilkRibbons(private val k: RenderKit) {
         val x = FloatArray(ROWS); val y = FloatArray(ROWS); val z = FloatArray(ROWS)
         val span = FloatArray(ROWS)
         val blur = FloatArray(ROWS)
+        /** Rows well off the frame, which need no light. */
+        val outside = BooleanArray(ROWS)
         val light = FloatArray(COLS * ROWS)
         val face = FloatArray(3); val back = FloatArray(3); val shine = FloatArray(3)
     }
@@ -67,8 +71,6 @@ internal class SilkRibbons(private val k: RenderKit) {
                 val near = nearer(from, turn, phase)
                 var to = from + 1
                 while (to < ROWS - 1 && nearer(to, turn, phase) == near) to++
-                paint.shader = null
-                paint.color = Color.WHITE
                 val ribbon = ribbons[if (front == 1) near else 1 - near]
                 ribbon.mesh.draw(canvas, paint, from = from, to = to)
                 weave(canvas, ribbon, from, to)
@@ -137,6 +139,8 @@ internal class SilkRibbons(private val k: RenderKit) {
             val n = 1f / sqrt(ax * ax + ay * ay).coerceAtLeast(1e-3f)
             ax *= n; ay *= n
             val left = row + 1; val right = row + COLS - 2
+            val cx = s.screen[(row + COLS / 2) * 2]; val cy = s.screen[(row + COLS / 2) * 2 + 1]
+            ribbon.outside[j] = cx < -420f || cx > 1420f || cy < -420f || cy > f.h + 420f
             val width = (s.screen[right * 2] - s.screen[left * 2]) * ax + (s.screen[right * 2 + 1] - s.screen[left * 2 + 1]) * ay
             val reach = 1.6f + (ribbon.blur[j] * 74f).coerceAtMost(abs(width) * 0.6f)
             val soft = if (width > 0f) reach else -reach
@@ -160,13 +164,15 @@ internal class SilkRibbons(private val k: RenderKit) {
         val t = f.t * f.amount
         var lx = -0.42f + 0.30f * sin(t * 0.21f) - f.offsetX * 0.35f
         var ly = 0.74f + f.offsetY * 0.2f; var lz = -0.62f
-        val ln = 1f / sqrt(lx * lx + ly * ly + lz * lz)
-        lx *= ln; ly *= ln; lz *= ln
+        val norm = 1f / sqrt(lx * lx + ly * ly + lz * lz)
+        lx *= norm; ly *= norm; lz *= norm
         // Sea green carries the scene; periwinkle already reads lighter at the same strength.
         val gain = if (index == 0) 1.28f else 1.06f
         for (j in 0 until ROWS) {
             val fog = 0.62f * smooth((ribbon.z[j] / unit - 150f) / 1000f)
+            if (ribbon.outside[j]) { s.colors.fill(0, j * COLS, (j + 1) * COLS); continue }
             val blur = ribbon.blur[j]
+            val density = ln(0.36f + 0.2f * blur)
             for (i in 0 until COLS) {
                 val at = j * COLS + i
                 val nx = s.nx[at]; val ny = s.ny[at]; val nz = s.nz[at]
@@ -191,16 +197,17 @@ internal class SilkRibbons(private val k: RenderKit) {
                 // Silk threads reflect a line of light across the weave.
                 val along = hx * tx + hy * ty + hz * tz
                 val h = abs(nx * hx + ny * hy + nz * hz).coerceAtMost(1f)
-                val sheen = exp(-along * along * 7f) * h.pow(84f)
+                val sheen = if (h < 0.9f) 0f else exp(-along * along * 7f) * h.pow(84f)
                 val grazing = 1f - toward
+                val slant = grazing * grazing * grazing
                 val dark = shadow(other, s.px[at], s.py[at], s.pz[at], j, lx, ly, unit)
-                val body = (0.23f + 0.74f * lit * lit * dark + 0.45f * through + 0.42f * grazing * grazing * grazing) * gain * wake
-                val shine = (sheen * 1.15f + 1.0f * grazing.pow(6f)) * dark * (1f - 0.7f * blur) * (0.5f + 0.5f * front) * wake
+                val body = (0.23f + 0.74f * lit * lit * dark + 0.45f * through + 0.42f * slant) * gain * wake
+                val shine = (sheen * 1.15f + slant * slant) * dark * (1f - 0.7f * blur) * (0.5f + 0.5f * front) * wake
                 val r = tone((ribbon.back[0] + (ribbon.face[0] - ribbon.back[0]) * front) * body + ribbon.shine[0] * shine, haze[0], fog)
                 val g = tone((ribbon.back[1] + (ribbon.face[1] - ribbon.back[1]) * front) * body + ribbon.shine[1] * shine, haze[1], fog)
                 val b = tone((ribbon.back[2] + (ribbon.face[2] - ribbon.back[2]) * front) * body + ribbon.shine[2] * shine, haze[2], fog)
                 // Light crosses more cloth at a slant, so the weave closes up toward its edges.
-                val cover = 1f - (0.36f + 0.2f * blur).pow(1f / (0.16f + toward))
+                val cover = 1f - exp(density / (0.16f + toward))
                 val opacity = if (i == 0 || i == COLS - 1) 0 else (255f * cover * (1f - 0.25f * blur)).toInt()
                 s.colors[at] = Color.argb(opacity, r, g, b)
                 ribbon.light[at] = (body * 0.8f + shine) * (1f - fog) * (1f - blur * 1.3f).coerceAtLeast(0f)
@@ -238,9 +245,10 @@ internal class SilkRibbons(private val k: RenderKit) {
             val i = place.toInt()
             val w = place - i
             val weight = 0.25f + 0.85f * fraction(n * 13 + 5)
-            for (j in from until to) {
+            for (j in from until to step 2) {
                 val a = j * COLS + i
-                val b = a + COLS
+                val b = min(j + 2, to) * COLS + i
+                if (ribbon.outside[j]) continue
                 val tone = (ribbon.light[a] * weight * 5.5f).toInt().coerceAtMost(TONES) - 1
                 if (tone < 0) continue
                 val into = threads[tone]
@@ -273,7 +281,7 @@ internal class SilkRibbons(private val k: RenderKit) {
         const val EYE = 1500f
         const val COLS = 39
         const val ROWS = 121
-        const val THREADS = 64
+        const val THREADS = 48
         const val TONES = 5
     }
 }

@@ -22,7 +22,7 @@ import kotlin.math.sqrt
 internal class TextureSilk(private val k: RenderKit, private val halftone: Halftone) {
     /**
      * [edge] is the leading silhouette and [back] where the cloth ends, as cubic curves in
-     * frame fractions. [gap] is how far the fold floats above the one below at each end.
+     * frame fractions. The gaps are how far the fold floats above the one below at each end.
      */
     private class Fold(val depth: Float, val roll: Float, val wave: Float, val gap0: Float, val gap1: Float,
                        val gloss: Float, val tone: Float, val edge: FloatArray, val back: FloatArray)
@@ -149,8 +149,6 @@ internal class TextureSilk(private val k: RenderKit, private val halftone: Halft
         }
         for (i in 0 until COLS) s.colors[i] = s.colors[COLS + i] and 0xffffff
         if (fold.gap1 > 0f) contactShadow(canvas, fold, relief)
-        paint.shader = null
-        paint.color = Color.WHITE
         cloth.draw(canvas, paint, to = 1)
         // Past the feathered outline the cloth is opaque, so skip blending over the large area.
         paint.xfermode = solid
@@ -177,8 +175,6 @@ internal class TextureSilk(private val k: RenderKit, private val halftone: Halft
                 to.colors[at] = (225f * (1f - v) * (1f - v)).toInt() shl 24
             }
         }
-        paint.shader = null
-        paint.color = Color.WHITE
         shadow.draw(canvas, paint)
     }
 

@@ -10,7 +10,6 @@ import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
 import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -169,8 +168,6 @@ internal class LeakFilm(private val k: RenderKit) {
                 o.colors[at] = alpha(mix(film[0], cast, (1f - v) * (1f - v) * (1f - v)), (205f * (1f - v) * (1f - v)).toInt())
             }
         }
-        paint.shader = null
-        paint.color = Color.WHITE
         spill.draw(canvas, paint)
         paint.xfermode = solid
         face.draw(canvas, paint)
