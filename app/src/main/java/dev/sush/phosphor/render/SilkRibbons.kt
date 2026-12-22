@@ -46,7 +46,11 @@ internal class SilkRibbons(private val k: RenderKit) {
         val unit = sqrt(1000f * h) / 1472f
         val t = f.t * f.amount
         val wake = smooth(f.reveal)
-        k.glow(canvas, k.glowB, 640f + f.shiftX(0.2f), h * 0.45f, 760f, h * 0.42f, (44 * wake).toInt())
+        // Unlit space stays nearly black, so the cloth is the only light in the frame.
+        paint.shader = null
+        paint.color = mix(f.c0, Color.BLACK, 0.62f)
+        canvas.drawRect(0f, 0f, 1000f, h, paint)
+        k.glow(canvas, k.glowB, 640f + f.shiftX(0.2f), h * 0.45f, 760f, h * 0.42f, (24 * wake).toInt())
 
         // The camera slides sideways and keeps looking at the middle of the ribbons.
         eyeX = f.offsetX * -150f; eyeY = f.offsetY * 110f
@@ -158,6 +162,8 @@ internal class SilkRibbons(private val k: RenderKit) {
         var ly = 0.74f + f.offsetY * 0.2f; var lz = -0.62f
         val ln = 1f / sqrt(lx * lx + ly * ly + lz * lz)
         lx *= ln; ly *= ln; lz *= ln
+        // Sea green carries the scene; periwinkle already reads lighter at the same strength.
+        val gain = if (index == 0) 1.28f else 1.06f
         for (j in 0 until ROWS) {
             val fog = 0.62f * smooth((ribbon.z[j] / unit - 150f) / 1000f)
             val blur = ribbon.blur[j]
@@ -188,7 +194,7 @@ internal class SilkRibbons(private val k: RenderKit) {
                 val sheen = exp(-along * along * 7f) * h.pow(84f)
                 val grazing = 1f - toward
                 val dark = shadow(other, s.px[at], s.py[at], s.pz[at], j, lx, ly, unit)
-                val body = (0.23f + 0.74f * lit * lit * dark + 0.45f * through + 0.42f * grazing * grazing * grazing) * wake
+                val body = (0.23f + 0.74f * lit * lit * dark + 0.45f * through + 0.42f * grazing * grazing * grazing) * gain * wake
                 val shine = (sheen * 1.15f + 1.0f * grazing.pow(6f)) * dark * (1f - 0.7f * blur) * (0.5f + 0.5f * front) * wake
                 val r = tone((ribbon.back[0] + (ribbon.face[0] - ribbon.back[0]) * front) * body + ribbon.shine[0] * shine, haze[0], fog)
                 val g = tone((ribbon.back[1] + (ribbon.face[1] - ribbon.back[1]) * front) * body + ribbon.shine[1] * shine, haze[1], fog)

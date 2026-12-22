@@ -34,7 +34,7 @@ internal class TextureSilk(private val k: RenderKit, private val halftone: Halft
         Fold(0.7f, 300f, 60f, 260f, 120f, 15f, 0.88f,
             floatArrayOf(1.02f, 0.10f, 0.62f, 0.40f, 0.30f, 0.52f, 0.86f, 1.02f),
             floatArrayOf(2.0f, 0.10f, 1.9f, 0.40f, 1.8f, 0.62f, 1.9f, 1.0f)),
-        Fold(1.05f, 420f, 40f, 300f, 170f, 17f, 0.94f,
+        Fold(1.05f, 420f, 40f, 300f, 170f, 20f, 0.91f,
             floatArrayOf(-0.12f, 0.525f, 0.42f, 0.535f, 0.98f, 0.35f, 0.70f, -0.06f),
             floatArrayOf(-0.5f, 0.05f, -0.1f, 0.02f, 0.0f, 0.0f, 0.0f, -0.2f)),
         Fold(1.4f, 380f, 50f, 150f, 330f, 34f, 0.94f,
@@ -54,8 +54,8 @@ internal class TextureSilk(private val k: RenderKit, private val halftone: Halft
         val key = (f.c0.toLong() * 31 + f.c1) * 31 + f.c2
         if (key == rampKey) return
         rampKey = key
-        val stops = intArrayOf(mix(f.c0, Color.BLACK, 0.72f), mix(f.c0, f.c1, 0.13f), mix(f.c0, f.c1, 0.44f),
-            mix(f.c0, f.c1, 0.72f), mix(mix(f.c1, f.c2, 0.22f), Color.WHITE, 0.42f), mix(f.c2, Color.WHITE, 0.86f))
+        val stops = intArrayOf(mix(f.c0, Color.BLACK, 0.88f), mix(f.c0, f.c1, 0.09f), mix(f.c0, f.c1, 0.41f),
+            mix(f.c0, f.c1, 0.70f), mix(mix(f.c1, f.c2, 0.22f), Color.WHITE, 0.42f), mix(f.c2, Color.WHITE, 0.86f))
         val at = floatArrayOf(0f, 0.14f, 0.36f, 0.64f, 0.82f, 1f)
         var s = 0
         for (i in ramp.indices) {
@@ -114,7 +114,7 @@ internal class TextureSilk(private val k: RenderKit, private val halftone: Halft
         }
         cloth.faceViewer()
         val lx = 545f + 150f * sin(t * 0.31f) * f.amount - f.offsetX * 170f + f.variation(405) * 260f
-        val ly = -h * (0.555f + 0.045f * sin(t * 0.23f + 1f) * f.amount) + f.offsetY * 130f
+        val ly = -h * (0.56f + 0.022f * sin(t * 0.23f + 1f) * f.amount) + f.offsetY * 130f
         val lz = -430f * unit
         val reach = 760f * unit
         val wake = 0.12f + 0.88f * smooth(f.reveal)

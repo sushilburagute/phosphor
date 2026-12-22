@@ -39,6 +39,8 @@ internal class LeakFilm(private val k: RenderKit) {
         val t = f.t * f.amount
         place(f, t)
         val exposure = 2f.pow(f.composition * 2.4f) * smooth(f.reveal)
+        paint.color = film[0]
+        canvas.drawRect(0f, 0f, 1000f, f.h, paint)
         for (i in 0 until SHEETS) sheet(canvas, f, i, t, exposure)
         k.reset(paint)
     }
@@ -59,9 +61,9 @@ internal class LeakFilm(private val k: RenderKit) {
         }
         val violet = hue(f.c1, -92f)
         val blue = hue(f.c2, 182f)
-        val bands = intArrayOf(violet, violet, blue, mix(blue, Color.WHITE, 0.55f), Color.WHITE,
-            mix(f.c2, Color.WHITE, 0.45f), f.c2, mix(f.c1, f.c2, 0.45f), f.c1)
-        for (i in 0 until LIP) spectrum[i] = bands[i.coerceAtMost(bands.size - 1)]
+        val bands = intArrayOf(violet, violet, mix(violet, blue, 0.6f), blue, mix(blue, f.c2, 0.45f), f.c2,
+            mix(f.c2, f.c1, 0.25f), mix(f.c2, f.c1, 0.55f), mix(f.c2, f.c1, 0.85f), f.c1, f.c1)
+        bands.copyInto(spectrum)
     }
 
     private fun hue(color: Int, turn: Float): Int {
@@ -77,14 +79,16 @@ internal class LeakFilm(private val k: RenderKit) {
         for (i in 0..SHEETS) {
             val q = i / (SHEETS - 1f)
             val at = i * 8
-            val sway = 0.018f * sin(t * 0.31f + i * 0.8f) * f.amount + f.variation(610 + i) * 0.05f
-            val bend = f.variation(601) * 0.12f + 0.02f * sin(t * 0.19f) * f.amount
-            val endX = if (q < 0.5f) 0.40f + q * 1.55f else 1.175f
-            val endY = if (q < 0.5f) 0.10f + 0.40f * q * q + 0.10f * q else 0.25f + (q - 0.5f) * 1.12f
+            val sway = 0.018f * sin(t * 0.31f + i * 0.8f) * f.amount + f.variation(610 + i) * 0.10f
+            val bend = f.variation(601) * 0.34f + 0.02f * sin(t * 0.19f) * f.amount
+            val endX = (0.44f + q * 1.9f).coerceAtMost(1.18f)
+            val endY = if (q < 0.4f) -0.07f + 0.9f * q * q else 0.074f + (q - 0.4f) * 1.30f
             curves[at] = -0.16f; curves[at + 1] = 0.735f + 0.045f * q + sway * 0.3f
             curves[at + 2] = 0.16f + 0.16f * q; curves[at + 3] = 0.765f + 0.075f * q + sway * 0.6f
-            curves[at + 4] = endX - 0.10f + 0.03f * q + bend; curves[at + 5] = endY + 0.34f - 0.20f * q + sway
+            curves[at + 4] = endX - 0.10f + 0.03f * q + bend; curves[at + 5] = endY + 0.42f - 0.30f * q + sway
             curves[at + 6] = endX + sway * 0.8f; curves[at + 7] = endY + sway
+            // The nearest sheet runs on below the frame.
+            if (i == SHEETS) { curves[at + 1] = 1.16f; curves[at + 3] = 1.20f; curves[at + 5] = 1.24f; curves[at + 7] = 1.24f }
         }
         for (c in curves.indices) curves[c] *= if (c and 1 == 0) 1000f else f.h
     }
@@ -92,15 +96,15 @@ internal class LeakFilm(private val k: RenderKit) {
     private fun sheet(canvas: Canvas, f: Frame, index: Int, t: Float, exposure: Float) {
         val unit = sqrt(1000f * f.h) / 1472f
         val q = index / (SHEETS - 1f)
-        val depth = 0.25f + 1.15f * q
+        val depth = 0.3f + 1.8f * q
         val shiftX = f.shiftX(depth); val shiftY = f.shiftY(depth)
         // The middle of the stack is in focus; the nearest and farthest sheets are not.
         val blur = smooth((abs(q - 0.42f) - 0.24f) / 0.36f)
-        val thick = (9f + 20f * q) * unit
-        val spread = thick * (1f + blur * 3.4f)
+        val thick = (17f + 17f * q) * unit
+        val spread = thick * (1f + blur * 2.4f)
         val a = index * 8; val b = a + 8
         val s = face.surface; val e = lip.surface; val o = spill.surface
-        val hotX = -40f + 60f * sin(t * 0.23f) * f.amount; val hotY = f.h * 0.79f
+        val hotX = -40f + 60f * sin(t * 0.23f) * f.amount + f.offsetX * 70f; val hotY = f.h * 0.80f
         for (i in 0 until COLS) {
             val u = i / (COLS - 1f)
             val x = bezier(a, u); val y = bezier(a + 1, u)
@@ -123,11 +127,12 @@ internal class LeakFilm(private val k: RenderKit) {
                 val d = length * w / unit
                 val px = x + dx * w; val py = y + dy * w
                 val r = sqrt((px - hotX) * (px - hotX) + (py - hotY) * (py - hotY)) / (1000f * unit)
+                val sink = if (index == SHEETS - 1) exp(-d * d / 26000f) else 1f
                 // Edge light leaking back in, one internal reflection, and the burn seen through the film.
                 val near = exp(-d / (26f + 34f * blur)) * 0.62f + exp(-d / 150f) * 0.30f
                 val mirror = d - (58f + 70f * q)
-                val echo = 0.16f * exp(-mirror * mirror / (90f + 1500f * blur))
-                val glow = 0.95f * exp(-r * r * 26f) + 0.15f * exp(-r * 3.4f)
+                val echo = 0.20f * exp(-mirror * mirror / (170f + 1500f * blur))
+                val glow = 1.7f * exp(-r * r * 19f) * sink + 0.15f * exp(-r * 3.4f)
                 val curl = 0.65f + 0.35f * sin(u * 4.2f + d * 0.006f + index * 1.1f + t * 0.2f)
                 val light = guided * (near + echo) + exposure * glow * curl
                 val at = j * COLS + i
@@ -142,41 +147,39 @@ internal class LeakFilm(private val k: RenderKit) {
                 val at = j * COLS + i
                 val reach = spread * (1f - v)
                 e.screen[at * 2] = x + ox * reach + shiftX; e.screen[at * 2 + 1] = y + oy * reach + shiftY
-                val c = spectrum[j]
-                val gain = bright * (0.55f + 1.5f * exp(-(v - 0.52f) * (v - 0.52f) * 26f))
+                val core = exp(-(v - 0.5f) * (v - 0.5f) * 38f)
+                // Short wavelengths only show where the light is strong; dim edges stay red.
+                val strength = smooth(bright * 1.1f - 0.1f)
+                val c = mix(spectrum[j], spectrum[LIP - 1], (1f - strength) * 0.8f)
+                val gain = bright * (0.75f + 1.5f * core) * if (j < 5) 0.15f + 0.85f * strength else 1f
+                // The middle of the edge overexposes first and leaves color only at its rims.
+                val bleach = core * smooth(bright * 1.15f)
                 val cover = if (j == 0) 0f else if (blur < 0.05f) 1f else 1f - blur + blur * smooth(v * 1.4f)
                 e.colors[at] = if (j == LIP - 1) s.colors[i]
-                    else Color.argb((255f * cover).toInt(), lit(Color.red(c), gain), lit(Color.green(c), gain), lit(Color.blue(c), gain))
+                    else Color.argb((255f * cover).toInt(), lit(Color.red(c), gain, bleach), lit(Color.green(c), gain, bleach),
+                        lit(Color.blue(c), gain, bleach))
             }
+            // The sheet shades the one behind it, and its edge throws a little light back there.
+            val cast = film[(150f * smooth(bright * 0.9f)).toInt()]
             for (j in 0 until o.rows) {
                 val v = j / (o.rows - 1f)
                 val at = j * COLS + i
-                val reach = spread * 0.5f + (90f + 120f * q) * unit * v
+                val reach = spread * 0.5f + (80f + 90f * q) * unit * v
                 o.screen[at * 2] = x + ox * reach + shiftX; o.screen[at * 2 + 1] = y + oy * reach + shiftY
-                o.colors[at] = alpha(Color.BLACK, (170f * (1f - v) * (1f - v)).toInt())
+                o.colors[at] = alpha(mix(film[0], cast, (1f - v) * (1f - v) * (1f - v)), (205f * (1f - v) * (1f - v)).toInt())
             }
         }
         paint.shader = null
         paint.color = Color.WHITE
-        if (index > 0) spill.draw(canvas, paint)
-        // Light thrown onto the sheet behind.
-        for (i in 0 until COLS) {
-            val c = e.colors[(LIP - 3) * COLS + i]
-            for (j in 0 until o.rows) {
-                val v = j / (o.rows - 1f)
-                o.colors[j * COLS + i] = alpha(c, (74f * (1f - v).pow(3)).toInt())
-            }
-        }
-        k.additive(paint, true)
         spill.draw(canvas, paint)
-        k.normal(paint)
         paint.xfermode = solid
         face.draw(canvas, paint)
         paint.xfermode = null
         lip.draw(canvas, paint)
     }
 
-    private fun lit(channel: Int, gain: Float) = Light3.shoulder(channel * gain + 60f * (gain - 1f).coerceAtLeast(0f))
+    private fun lit(channel: Int, gain: Float, bleach: Float) =
+        Light3.shoulder((channel + (255 - channel) * bleach) * gain + 50f * (gain - 1f).coerceAtLeast(0f))
 
     private fun bezier(at: Int, u: Float): Float {
         val w = 1f - u
@@ -189,6 +192,6 @@ internal class LeakFilm(private val k: RenderKit) {
         const val SHEETS = 6
         const val COLS = 56
         const val FACE = 26
-        const val LIP = 10
+        const val LIP = 11
     }
 }
