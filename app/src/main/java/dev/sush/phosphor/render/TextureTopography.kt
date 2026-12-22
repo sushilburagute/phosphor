@@ -143,10 +143,10 @@ internal class TextureTopography(private val k: RenderKit) {
         if (sky == null || key != skyKey) {
             skyKey = key
             sky = LinearGradient(0f, f.h * 0.06f, 0f, f.h * HORIZON,
-                intArrayOf(RenderKit.alpha(f.c0, 0), mix(f.c0, f.c1, 0.07f), haze(f)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+                intArrayOf(mix(f.c0, Color.BLACK, 0.6f), mix(f.c0, Color.BLACK, 0.25f), haze(f)), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
         }
         fill.shader = sky
-        canvas.drawRect(0f, f.h * 0.06f, 1000f, f.h * HORIZON + 170f, fill)
+        canvas.drawRect(0f, 0f, 1000f, f.h * HORIZON + 170f, fill)
         fill.shader = null
         if (camera.project(path(FAR), 260f, FAR)) k.glow(canvas, k.glowB, camera.x - 60f, camera.y, 620f, f.h * 0.075f,
             (66 * reveal).toInt(), RenderKit.Mode.SCREEN)
@@ -170,7 +170,7 @@ internal class TextureTopography(private val k: RenderKit) {
         }
     }
 
-    private fun haze(f: Frame) = mix(f.c0, mix(f.c1, f.c2, 0.25f), 0.21f)
+    private fun haze(f: Frame) = mix(f.c0, mix(f.c1, f.c2, 0.25f), 0.17f)
 
     private fun shade(mesh: Surface3, f: Frame, sun: Float, qx: Float, qy: Float, qz: Float, pulse: Float, reveal: Float) {
         // The sun is low on the left and a little behind the viewer.

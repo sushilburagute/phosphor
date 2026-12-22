@@ -7,7 +7,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
-import kotlin.math.abs
+import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
@@ -17,40 +17,37 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * A ring rolling behind a ball, printed in two inks. A small ray-marched light field decides the
- * size of every dot: one ink prints the key light, the other prints the rim light, and the core
- * shadow between them stays black paper. Coordinates here are x right, y down, z away.
+ * Two broad waves roll across the frame, printed in two inks. Both run off its edges, and the
+ * near one overlaps the far one and shades it. The light on each wave decides the size of every
+ * dot: one ink prints the near wave and the other the far wave, and each also prints the rim
+ * light on its neighbor. Core shadows stay black paper.
  */
 internal class TextureHalftone {
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val overprint = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-    private var cols = 0
-    private var rows = 0
-    private var key = FloatArray(0)
-    private var rim = FloatArray(0)
-    private var lift = FloatArray(0)
+    private val near = Wave()
+    private val far = Wave()
     private val dots = Array(2 * SIZES) { FloatArray(128) }
     private val counts = IntArray(2 * SIZES)
 
-    // The two forms, set once per frame.
-    private var ballX = 0f; private var ballY = 0f; private var ballZ = 0f; private var ballR = 0f
-    private var ringX = 0f; private var ringY = 0f; private var ringZ = 0f; private var ringR = 0f; private var tube = 0f
-    private var axisX = 0f; private var axisY = 0f; private var axisZ = 0f
-    private var hitBall = false
+    private var lx = 0f; private var ly = 0f; private var lz = 0f
+    private var hx = 0f; private var hy = 0f; private var hz = 0f
+    // Result of the last [sample]: the tone of each ink and the height toward the viewer.
+    private var nearInk = 0f
+    private var farInk = 0f
+    private var lift = 0f
 
     fun draw(canvas: Canvas, f: Frame) {
-        cols = COLS
-        rows = ceil(COLS * f.h / 1000f).toInt().coerceIn(30, 220) + 1
-        if (key.size != cols * rows) {
-            key = FloatArray(cols * rows); rim = FloatArray(cols * rows); lift = FloatArray(cols * rows)
-        }
-        pose(f)
-        light(f)
+        val t = f.t * f.amount * 0.36f
+        near.shape(f.h, 0.500f + 0.05f * f.variation(9), 0.070f, 0.0044f, 0.35f + 5f * f.variation(5) + 0.5f * sin(t * 0.7f) + t * 0.22f, 0.098f, 2.0f, t)
+        far.shape(f.h, 0.755f + 0.04f * f.variation(17), 0.052f, 0.0052f, 3.7f + 5f * f.variation(13) + 0.45f * sin(t * 0.6f + 1f) - t * 0.17f, 0.098f, 3.2f, t + 2f)
+        // The light stands high on the left and leans with the phone.
+        aim(-0.44f + 0.14f * sin(t * 0.9f) + 0.24f * f.offsetX, -0.58f + 0.1f * f.offsetY, -0.66f)
         val step = 15.5f * 2f.pow(1.9f * f.composition) * (f.h / 1300f).coerceIn(0.62f, 1f)
         val reveal = smooth(f.reveal)
         counts.fill(0)
-        screen(f, 0, key, 0.262f, step, reveal)
-        screen(f, SIZES, rim, 1.309f, step, reveal)
+        screen(f, 0, 0.262f, step, reveal)
+        screen(f, SIZES, 1.309f, step, reveal)
         for (b in dots.indices) {
             if (counts[b] == 0) continue
             val level = (b % SIZES + 1f) / SIZES
@@ -63,145 +60,141 @@ internal class TextureHalftone {
         ink.xfermode = null
     }
 
-    private fun pose(f: Frame) {
-        val t = f.t * f.amount * 0.4f
-        val scale = (f.h / 1750f).coerceIn(0.43f, 1f)
-        val wide = ((1250f - f.h) / 800f).coerceIn(0f, 1f)
-        ringR = 345f * scale; tube = 150f * scale; ballR = 245f * scale
-        ringX = 560f + 130f * wide + 80f * f.variation(5) + 26f * sin(t * 0.7f)
-        ringY = f.h * (0.535f - 0.05f * wide + 0.05f * f.variation(9)) + 20f * scale * sin(t * 0.9f + 1f)
-        ringZ = 90f * scale
-        ballX = 285f + 210f * wide + 90f * f.variation(13) + 34f * scale * sin(t * 0.55f + 0.4f)
-        ballY = f.h * (0.725f - 0.09f * wide + 0.04f * f.variation(17)) + 30f * scale * sin(t * 0.63f + 2f)
-        ballZ = -230f * scale
-        // The ring rolls: its axis precesses, so the hole opens and closes.
-        val yaw = 0.62f + 0.34f * sin(t * 0.8f) + 1.6f * f.variation(21) + 0.2f * f.offsetX
-        val pitch = 0.52f + 0.26f * cos(t * 0.61f + 1f) + 0.16f * f.offsetY
-        axisX = sin(yaw) * cos(pitch); axisY = sin(pitch); axisZ = -cos(yaw) * cos(pitch)
-    }
-
-    /** Distance to the nearer form. */
-    private fun distance(x: Float, y: Float, z: Float): Float {
-        val bx = x - ballX; val by = y - ballY; val bz = z - ballZ
-        val ball = sqrt(bx * bx + by * by + bz * bz) - ballR
-        val rx = x - ringX; val ry = y - ringY; val rz = z - ringZ
-        val along = rx * axisX + ry * axisY + rz * axisZ
-        val out = sqrt(max(0f, rx * rx + ry * ry + rz * rz - along * along)) - ringR
-        val ring = sqrt(out * out + along * along) - tube
-        hitBall = ball < ring
-        return if (hitBall) ball else ring
-    }
-
-    private fun light(f: Frame) {
-        val sweep = 0.16f * sin(f.t * f.amount * 0.31f) + 0.2f * f.offsetX
-        var lx = 0.52f + sweep; var ly = -0.62f; var lz = -0.58f
-        val n = 1f / sqrt(lx * lx + ly * ly + lz * lz)
-        lx *= n; ly *= n; lz *= n
+    private fun aim(x: Float, y: Float, z: Float) {
+        val n = 1f / sqrt(x * x + y * y + z * z)
+        lx = x * n; ly = y * n; lz = z * n
         // Half vector for a viewer at -z.
         val m = 1f / sqrt(lx * lx + ly * ly + (lz - 1f) * (lz - 1f))
-        val hx = lx * m; val hy = ly * m; val hz = (lz - 1f) * m
-        val cell = 1000f / (cols - 1)
-        val front = min(ballZ - ballR, ringZ - ringR - tube)
-        val wall = max(ballZ + ballR, ringZ + ringR + tube)
-        for (j in 0 until rows) for (i in 0 until cols) {
-            val at = j * cols + i
-            val x = i * cell; val y = j * f.h / (rows - 1)
-            var z = front
-            var d = 0f
-            var steps = 0
-            while (steps++ < 22) {
-                d = distance(x, y, z)
-                if (d < 1.5f) break
-                z += d
-                if (z > wall) break
-            }
-            if (d >= 1.5f && z <= wall) z = wall + 1f
-            if (z > wall) {
-                // Bare paper behind the forms holds a faint pool of light and their soft shadow.
-                val close = distance(x - lx * 210f, y - ly * 210f, ringZ)
-                val pool = smooth(1f - abs(y - f.h * 0.56f) / (f.h * 0.31f))
-                val open = smooth(close / 240f)
-                key[at] = 0f
-                rim[at] = 0.42f * pool * open
-                lift[at] = -0.35f
-                continue
-            }
-            var nx: Float; var ny: Float; var nz: Float
-            val ball = hitBall
-            if (ball) {
-                nx = x - ballX; ny = y - ballY; nz = z - ballZ
-            } else {
-                val rx = x - ringX; val ry = y - ringY; val rz = z - ringZ
-                val along = rx * axisX + ry * axisY + rz * axisZ
-                val px = rx - axisX * along; val py = ry - axisY * along; val pz = rz - axisZ * along
-                val k = 1f - ringR / max(1f, sqrt(px * px + py * py + pz * pz))
-                nx = px * k + axisX * along; ny = py * k + axisY * along; nz = pz * k + axisZ * along
-            }
-            val s = 1f / max(1f, sqrt(nx * nx + ny * ny + nz * nz))
-            nx *= s; ny *= s; nz *= s
-            val facing = nx * lx + ny * ly + nz * lz
-            var shadow = 1f
-            if (facing > 0f) {
-                var w = 16f
-                for (q in 0 until 9) {
-                    val gap = distance(x + nx * 6f + lx * w, y + ny * 6f + ly * w, z + nz * 6f + lz * w)
-                    shadow = min(shadow, 0.12f + 5.5f * gap / w)
-                    if (gap < 1f) { shadow = 0f; break }
-                    w += max(gap, 14f)
-                    if (w > 900f) break
-                }
-            }
-            // Where the forms nearly touch, both lights are choked off.
-            val o = 46f
-            val contact = (distance(x + nx * o, y + ny * o, z + nz * o) / o).coerceIn(0.15f, 1f)
-            val gloss = max(0f, nx * hx + ny * hy + nz * hz)
-            val g4 = gloss * gloss * gloss * gloss; val g16 = g4 * g4 * g4 * g4
-            val diffuse = max(0f, facing) * shadow.coerceIn(0f, 1f)
-            key[at] = ((0.06f + 0.67f * diffuse) * contact + 0.55f * g16 * g16 * min(1f, shadow)).coerceIn(0f, 1f)
-            val edge = 1f + min(0f, nz)
-            val back = max(0f, -0.74f * nx + 0.52f * ny + 0.42f * nz)
-            rim[at] = ((1.2f * back * (0.42f + 0.58f * edge) + 0.3f * edge * edge * edge) * contact + 0.03f).coerceIn(0f, 1f)
-            lift[at] = ((ringZ - z) / (ballR * 2f)).coerceIn(-0.35f, 1f)
+        hx = lx * m; hy = ly * m; hz = (lz - 1f) * m
+    }
+
+    private fun sample(x: Float, y: Float) {
+        nearInk = 0f; farInk = 0f; lift = 0f
+        if (near.at(x, y)) {
+            val key = key(near)
+            nearInk = key
+            farInk = rim(near)
+            lift = 0.5f + 0.5f * near.height
+        } else if (far.at(x, y)) {
+            // The near wave hangs over the far one: dark at the contact, a soft edge farther down.
+            val gap = y - near.lip(x + 70f)
+            val shadow = smooth((gap + 6f) / (near.reach * 0.62f))
+            val contact = 0.25f + 0.75f * smooth(gap / (near.reach * 0.6f))
+            farInk = key(far) * shadow * 0.9f
+            nearInk = rim(far) * contact
+            lift = 0.4f * far.height
         }
     }
 
+    private fun key(w: Wave): Float {
+        val facing = max(0f, w.nx * lx + w.ny * ly + w.nz * lz)
+        val gloss = max(0f, w.nx * hx + w.ny * hy + w.nz * hz)
+        val g4 = gloss * gloss * gloss * gloss; val g16 = g4 * g4 * g4 * g4
+        return (0.57f * facing * sqrt(facing) + 0.40f * g16 * g16 + 0.03f) * w.fade
+    }
+
+    /** Light from below and behind catches only the rolled lip. */
+    private fun rim(w: Wave): Float {
+        val under = max(0f, 0.34f * w.nx + 0.90f * w.ny + 0.26f * w.nz)
+        return (0.62f * under * under * under + 0.02f) * w.fade
+    }
+
     /** One rotated dot screen. Dots over raised parts spread out and travel farther with the camera. */
-    private fun screen(f: Frame, bucket: Int, tone: FloatArray, angle: Float, step: Float, reveal: Float) {
+    private fun screen(f: Frame, bucket: Int, angle: Float, step: Float, reveal: Float) {
         val ca = cos(angle); val sa = sin(angle)
         val cx = 500f; val cy = f.h * 0.5f
         val reach = ceil(sqrt(cx * cx + cy * cy) * 1.08f / step).toInt()
-        val sx = (cols - 1) / 1000f; val sy = (rows - 1) / f.h
         for (j in -reach..reach) for (i in -reach..reach) {
             val x = cx + (i * ca - j * sa) * step
             val y = cy + (i * sa + j * ca) * step
-            if (x < -30f || x > 1030f || y < -30f || y > f.h + 30f) continue
-            val u = (x * sx).coerceIn(0f, cols - 1.001f); val v = (y * sy).coerceIn(0f, rows - 1.001f)
-            val at = v.toInt() * cols + u.toInt()
-            val fu = u - u.toInt(); val fv = v - v.toInt()
-            val a = tone[at] + (tone[at + 1] - tone[at]) * fu
-            val b = tone[at + cols] + (tone[at + cols + 1] - tone[at + cols]) * fu
-            val level = ((a + (b - a) * fv) * reveal * SIZES).toInt()
+            if (x < -60f || x > 1060f || y < 0f || y > f.h) continue
+            sample(x, y)
+            val level = ((if (bucket == 0) nearInk else farInk) * reveal * SIZES).toInt()
             if (level <= 0) continue
-            val rise = lift[at] + (lift[at + 1] - lift[at]) * fu
             val slot = bucket + min(SIZES, level) - 1
             var batch = dots[slot]
             val n = counts[slot]
             if (n + 2 > batch.size) { batch = batch.copyOf(batch.size * 2); dots[slot] = batch }
-            val spread = 1f + 0.05f * rise
-            batch[n] = cx + (x - cx) * spread + f.shiftX(0.9f + rise)
-            batch[n + 1] = cy + (y - cy) * spread + f.shiftY(0.9f + rise)
+            val spread = 1f + 0.05f * lift
+            batch[n] = cx + (x - cx) * spread + f.shiftX(0.5f + 1.3f * lift)
+            batch[n + 1] = cy + (y - cy) * spread + f.shiftY(0.5f + 1.3f * lift)
             counts[slot] = n + 2
         }
     }
 
     fun release() {
-        key = FloatArray(0); rim = FloatArray(0); lift = FloatArray(0)
         for (i in dots.indices) dots[i] = FloatArray(128)
     }
 
+    /**
+     * A sheet that hangs from the dark top of the frame, swells and rolls under at its lower lip.
+     * Its cross section is a quarter circle at the lip, then a long slope back into the shadow.
+     */
+    private class Wave {
+        private val lips = FloatArray(COLUMNS)
+        private val slopes = FloatArray(COLUMNS)
+        private val sizes = FloatArray(COLUMNS)
+        private var slope = 1f
+        var reach = 1f; private set
+        var nx = 0f; private set
+        var ny = 0f; private set
+        var nz = -1f; private set
+        var height = 0f; private set
+        var fade = 0f; private set
+
+        fun shape(h: Float, level: Float, swing: Float, pace: Float, phase: Float, size: Float, slope: Float, t: Float) {
+            reach = h * size
+            this.slope = slope
+            for (i in 0 until COLUMNS) {
+                val a = x(i) * pace + phase
+                val b = a * 1.9f + 1.3f + 0.3f * sin(t * 0.8f)
+                lips[i] = h * (level + swing * sin(a) + swing * 0.28f * sin(b))
+                slopes[i] = h * pace * swing * (cos(a) + 0.532f * cos(b))
+                sizes[i] = reach * (1.05f + 0.38f * sin(a * 0.8f + 2.1f))
+            }
+        }
+
+        private fun x(i: Int) = -140f + 1280f * i / (COLUMNS - 1)
+
+        private fun column(x: Float) = ((x + 140f) * (COLUMNS - 1) / 1280f).coerceIn(0f, COLUMNS - 1.001f)
+
+        fun lip(x: Float): Float {
+            val at = column(x)
+            val i = at.toInt()
+            return lips[i] + (lips[i + 1] - lips[i]) * (at - i)
+        }
+
+        /** True when the wave covers the point; the normal, height and falloff are then set. */
+        fun at(x: Float, y: Float): Boolean {
+            val at = column(x)
+            val i = at.toInt()
+            val u = at - i
+            val r = sizes[i] + (sizes[i + 1] - sizes[i]) * u
+            val s = (lips[i] + (lips[i + 1] - lips[i]) * u - y) / r
+            if (s < 0f || s > 1f + slope) return false
+            val rise: Float
+            if (s < 1f) {
+                height = sqrt(max(0.0004f, 1f - (1f - s) * (1f - s)))
+                rise = (1f - s) / height
+                fade = 1f
+            } else {
+                val v = (s - 1f) / slope * PI.toFloat()
+                height = 0.5f + 0.5f * cos(v)
+                rise = -0.5f * PI.toFloat() / slope * sin(v) * 1.35f
+                fade = smooth((1f + slope - s) / (slope * 0.72f))
+            }
+            // Height grows toward the viewer, so the normal leans away from the climb.
+            val dy = -rise; val dx = rise * (slopes[i] + (slopes[i + 1] - slopes[i]) * u)
+            val n = 1f / sqrt(dx * dx + dy * dy + 1f)
+            nx = -dx * n; ny = -dy * n; nz = -n
+            return true
+        }
+    }
+
     private companion object {
-        const val COLS = 84
-        const val SIZES = 22
+        const val SIZES = 28
+        const val COLUMNS = 97
+
         /** Above 1 the largest dots run into each other. */
         const val MAX_DOT = 1.36f
     }
