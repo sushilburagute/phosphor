@@ -47,8 +47,8 @@ internal class SolsticeLight(private val kit: RenderKit) {
         val reveal = smooth(f.reveal)
         val beat = f.audio(.34f)
         // Live colors let the light cool to rose and warm to amber as the sun bobs.
-        val warmth = if (f.liveColors) .5f + .5f * sin(f.t * .23f + 1.57f) * f.amount else .62f
-        val glow = mix(f.c1, f.c2, .25f + .65f * warmth)
+        val warmth = if (f.liveColors) .5f + .5f * sin(f.t * .23f + 1.57f) * f.amount else .34f
+        val glow = mix(f.c1, f.c2, .15f + .80f * warmth)
         span = f.h * (.30f + .05f * f.composition) * (1f + .35f * beat)
         land.place(f, x, glow, warmth, reveal)
         cast(f)
@@ -69,8 +69,8 @@ internal class SolsticeLight(private val kit: RenderKit) {
             val dx = sin(angle); val dy = -cos(angle)
             // Dust hangs in uneven sheets, so even open sky carries broad and narrow shafts.
             val u = angle / spread
-            val broad = noise.sample(u * 4.6f + 40f + drift * .021f, drift * .06f + 5f)
-            val fine = noise.sample(u * 17f + 90f - drift * .035f, drift * .09f)
+            val broad = noise.sample(u * 4.6f + 40f + drift * .05f, drift * .10f + 5f)
+            val fine = noise.sample(u * 17f + 90f - drift * .08f, drift * .13f)
             val shaft = smooth((broad * .46f + fine * .66f - .36f) / .40f)
             var through = 1f
             for (r in 0 until RINGS) {
@@ -82,7 +82,9 @@ internal class SolsticeLight(private val kit: RenderKit) {
                     if (rock < 0f) through *= exp(-step * .010f * smooth(-rock / 26f))
                 }
                 through *= exp(-step * .0042f * cloud(f, px, py))
-                open[a * RINGS + r] = through * (.10f + .90f * shaft)
+                // Shafts are narrower than a cell beside the disc, where they melt into one glow.
+                val split = smooth(d / (span * .42f))
+                open[a * RINGS + r] = through * (.10f + .90f * (.42f + (shaft - .42f) * split))
             }
         }
     }
@@ -132,7 +134,7 @@ internal class SolsticeLight(private val kit: RenderKit) {
                 val beam = light(dx, dy, d) * exp(-s * 1.75f) * .62f
                 // Light hugs the horizon, where there is most air to scatter it.
                 val flat = sqrt(dx * dx * .22f + dy * dy * 2.6f) * size
-                val halo = .26f * exp(-flat * 4.4f) + .22f * exp(-s * 7f)
+                val halo = .22f * exp(-flat * 4.6f) + .17f * exp(-s * 7f)
                 // Clouds catch it from below: bright toward the sun, dark behind.
                 val c = cloud(f, px, py)
                 var edge = 0f

@@ -6,6 +6,7 @@ import android.graphics.Paint
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
+import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.exp
 import kotlin.math.ln
@@ -81,7 +82,7 @@ internal class AuroraLand(private val k: RenderKit, private val curtains: Aurora
             var sum = 0f; var weight = 0f
             for (col in 0 until cols) {
                 val x = (col + 0.5f) / cols
-                val w = max(0f, 1f - kotlin.math.abs(x - (0.06f + 0.44f * lamp)) / 0.44f)
+                val w = max(0f, 1f - abs(x - (0.06f + 0.44f * lamp)) / 0.44f)
                 if (w == 0f) continue
                 weight += w
                 var row = 0

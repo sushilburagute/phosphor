@@ -24,7 +24,7 @@ internal class SolsticeLand(private val k: RenderKit) {
         AuroraTerrain.Ridge(intArrayOf(170, 215, 262, 268, 232, 240, 180, 116, 84, 96, 150, 196, 226, 205),
             0.28f, 34f, 200f, -130f, 640f, 0f, 102, 2.3f),
         AuroraTerrain.Ridge(intArrayOf(150, 178, 150, 112, 118, 140, 104, 60, 44, 56, 92, 150, 168, 140),
-            0.44f, 27f, 230f, 30f, 560f, 0f, 219, 2.2f),
+            0.44f, 27f, 230f, 30f, 560f, 0f, 219, 1.5f),
         AuroraTerrain.Ridge(intArrayOf(150, 176, 168, 120, 60, 0, 0, 0, 0, 0, 0, 60, 130, 150),
             0.66f, 36f, 260f, 110f, 560f, 0f, 336, 1.9f, 22f),
         AuroraTerrain.Ridge(intArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 96, 204, 226),
@@ -77,10 +77,10 @@ internal class SolsticeLand(private val k: RenderKit) {
     fun far(canvas: Canvas, f: Frame, sunX: Float, sunY: Float, reveal: Float) {
         terrain.draw(canvas, 0)
         // Bright haze pours through the saddle and eats the ridge line below the sun.
-        k.glow(canvas, k.glowB, sunX, shore - 96f * scale, 340f, 84f * scale, (70f * reveal).toInt(), RenderKit.Mode.ADD)
+        k.glow(canvas, k.glowB, sunX, shore - 96f * scale, 340f, 84f * scale, (54f * reveal).toInt(), RenderKit.Mode.ADD)
         mist(canvas, f, 0)
         terrain.draw(canvas, 1)
-        k.glow(canvas, k.glowB, sunX, shore - 34f * scale, 400f, 52f * scale, (56f * reveal).toInt(), RenderKit.Mode.ADD)
+        k.glow(canvas, k.glowB, sunX, shore - 34f * scale, 400f, 52f * scale, (30f * reveal).toInt(), RenderKit.Mode.ADD)
         mist(canvas, f, 1)
         floor(canvas, f, sunX, sunY)
         rocks(canvas, f, sunX, sunY)
@@ -148,8 +148,8 @@ internal class SolsticeLand(private val k: RenderKit) {
                 val lit = sunlight(x, z, sunX, elevation)
                 val aisle = (x - sunX) / (150f + 330f * near)
                 val path = 1f / (1f + aisle * aisle)
-                val v = lit * rake * (0.26f + 0.74f * path) * (0.92f - 0.62f * near) * reveal
-                val haze = air * (0.16f + 0.55f * path) * reveal
+                val v = lit * rake * (0.30f + 0.70f * path) * (1.25f - 1.0f * near) * reveal
+                val haze = air * (0.08f + 0.50f * path) * (0.35f + 0.65f * lit) * reveal
                 val body = 0.45f + 0.5f * h0
                 val dither = fraction(row * 157 + col * 11) - 0.5f
                 floor.pixels[row * cols + col] = -0x1000000 or
@@ -188,15 +188,19 @@ internal class SolsticeLand(private val k: RenderKit) {
             val wide = tall * (1.1f + 0.9f * fraction(i * 9 + 4))
             val lit = sunlight(x, z, sunX, elevation) * reveal
             if (lit > 0.05f) {
-                // Follow the floor until the block no longer hides the sun.
-                val reach = (elevation / (elevation - tall * 2.6f).coerceAtLeast(elevation * 0.3f)).coerceAtMost(3f)
-                val ex = sunX + (x - sunX) * reach; val ey = shore + (y - shore) * reach
-                path.rewind()
-                path.moveTo(x - wide * 0.52f, y); path.lineTo(x + wide * 0.52f, y)
-                path.lineTo(ex + wide * 0.30f * reach, ey); path.lineTo(ex - wide * 0.30f * reach, ey)
-                path.close()
-                pen.color = alpha(mix(f.c0, Color.BLACK, 0.7f), (165f * lit).toInt())
-                canvas.drawPath(path, pen)
+                // The shadow narrows to a point where the block no longer hides the sun.
+                val reach = 1f + (tall * 3.2f / elevation).coerceIn(0.12f, 0.9f)
+                pen.color = alpha(mix(f.c0, Color.BLACK, 0.7f), (70f * lit).toInt())
+                for (part in 1..3) {
+                    val run = 1f + (reach - 1f) * (0.4f + 0.2f * part)
+                    val half = wide * (0.62f - 0.05f * part)
+                    path.rewind()
+                    path.moveTo(x - half, y + tall * 0.04f)
+                    path.quadTo(x, y + tall * 0.16f, x + half, y + tall * 0.04f)
+                    path.lineTo(sunX + (x - sunX) * run, shore + (y - shore) * run)
+                    path.close()
+                    canvas.drawPath(path, pen)
+                }
             }
             // A jagged crown: the same few corners make the block, its lit flank and its rim.
             for (p in 0 until CORNERS) {

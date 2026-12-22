@@ -91,7 +91,7 @@ internal class AuroraTerrain(private val lamps: FloatArray, private val ridges: 
             for (i in 0 until LEVELS) {
                 val v = i / 256f
                 // Deepen the half light so faces turned to the lamp stand out.
-                val s = v * (0.22f + 0.95f * minOf(v, 1.2f)) * gain
+                val s = (v * (0.22f + 0.95f * minOf(v, 1.2f)) * gain).coerceAtMost(3.7f)
                 red[i] = (Color.red(color) * s).toInt()
                 green[i] = (Color.green(color) * s).toInt()
                 blue[i] = (Color.blue(color) * s).toInt()
@@ -131,7 +131,7 @@ internal class AuroraTerrain(private val lamps: FloatArray, private val ridges: 
         return 0
     }
 
-    /** Height of the skyline of [layer] above its foot at [x], in artwork units. */
+    /** Picture height of the skyline of [layer] at [x]. */
     fun crest(layer: Int, x: Float): Float {
         val relief = reliefs[layer] ?: return 0f
         val col = ((x - lefts[layer]) / STEP).toInt().coerceIn(0, COLS - 1)
@@ -244,9 +244,11 @@ internal class AuroraTerrain(private val lamps: FloatArray, private val ridges: 
             val side = if (away > 0f) 4 else -4
             val fall = skylines[(x + side).coerceIn(0, COLS - 1)] - skylines[(x - side).coerceIn(0, COLS - 1)]
             val glow = 250f * exp(-abs(away) / ridge.reach) * (0.30f + 0.70f * smooth(fall / 7f + 0.2f))
-            for (row in 0 until RIM) {
+            // On a steep edge the line runs down to the next column, so it never breaks into dots.
+            val drop = (skylines[(x + side / 4).coerceIn(0, COLS - 1)] - skylines[x]).coerceIn(0, 24)
+            for (row in 0 until drop + RIM) {
                 val at = minOf(skylines[x] + row, rows - 1) * COLS + x
-                val v = 1f - row / RIM.toFloat()
+                val v = 1f - (row - drop).coerceAtLeast(0) / RIM.toFloat()
                 light[l][at] = ((light[l][at].toInt() and 255) + glow * v * v).toInt().coerceAtMost(255).toByte()
             }
         }
