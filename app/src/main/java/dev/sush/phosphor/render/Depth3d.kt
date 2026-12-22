@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.Build
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withTranslation
 import kotlin.math.cos
@@ -16,6 +17,9 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/** Hardware canvases before API 29 skip drawVertices; those devices get flat-shaded cells. */
+internal fun Canvas.supportsVertices() = Build.VERSION.SDK_INT >= 29 || !isHardwareAccelerated
 
 /**
  * Small software 3D kit shared by the scenes. World space is x right, y up, z away from the

@@ -105,31 +105,31 @@ object WallpaperCatalog {
     val presets: List<WallpaperPreset> = listOf(
         WallpaperPreset(
             "orbit-exposure", "Horizon height", "Long exposure",
-            "Blue and ember star trails circle the celestial pole. Their reflection crosses a lake beneath a mountain pass.",
+            "Blue and ember star trails circle the pole above lit mountains and their reflection in a rippling lake.",
             WallpaperKind.ORBIT,
             listOf(0xFF010308.toInt(), 0xFF559DFF.toInt(), 0xFFFF5933.toInt()),
         ),
         WallpaperPreset(
             "orbit-threshold", "Bowl height", "Threshold",
-            "A bowl of light rises from a blazing horizon, dot by dot, over a field of drifting specks.",
+            "A lone figure stands before a bowl of light that rises dot by dot from a blazing horizon.",
             WallpaperKind.ORBIT,
             listOf(0xFF010207.toInt(), 0xFF73AAFA.toInt(), 0xFFFF6A4B.toInt()),
         ),
         WallpaperPreset(
             "orbit-ringfall", "Ring angle", "Ringfall",
-            "A small moon crosses a bright planetary rim as the rings sweep overhead.",
+            "A lone walker crosses the white-hot edge of a ring world whose far side curls overhead like a wave.",
             WallpaperKind.ORBIT,
             listOf(0xFF020409.toInt(), 0xFF488CF0.toInt(), 0xFFFF502C.toInt()),
         ),
         WallpaperPreset(
             "orbit-first-light", "Sun position", "First light",
-            "The first rays of the sun catch Earth's thin blue atmosphere as seen from orbit.",
+            "The sun breaks over a turning Earth. Clouds catch its first light while cities still glow on the night side.",
             WallpaperKind.ORBIT,
             listOf(0xFF010307.toInt(), 0xFF459BF5.toInt(), 0xFFFFB16B.toInt()),
         ),
         WallpaperPreset(
             "orbit-nebula", "Dust cloud height", "Veil nebula",
-            "Stars shine through blue gas while a nearer cloud of copper-edged dust drifts across them.",
+            "Pillars of copper dust rise in front of blue gas. The star behind them lights their eroded edges.",
             WallpaperKind.ORBIT,
             listOf(0xFF02040A.toInt(), 0xFF56C2F5.toInt(), 0xFFF0A477.toInt()),
         ),
@@ -156,36 +156,36 @@ object WallpaperCatalog {
             listOf(0xFF0D0820.toInt(), 0xFFE74A94.toInt(), 0xFFFF9C43.toInt()),
         ),
         WallpaperPreset(
-            "ascii-signal", "Beam position", "Signal bloom", "A beam of light, resolved into characters on the diagonal.",
+            "ascii-signal", "Beam position", "Signal bloom", "A beam of light rushes out of the distance, resolved into sheets of characters.",
             WallpaperKind.ASCII,
             listOf(0xFF03070D.toInt(), 0xFF6FC8FF.toInt(), 0xFFFF5E6C.toInt()),
         ),
         WallpaperPreset(
-            "gradient-daybreak", "Halftone spacing", "Daybreak", "Apricot and raspberry clouds cross a buried sun, printed in a halftone that swells with the light.",
+            "gradient-daybreak", "Halftone spacing", "Daybreak", "A hidden sun lights banks of cumulus from below, printed in a halftone that swells with the light.",
             WallpaperKind.GRADIENT,
             listOf(0xFF170B1C.toInt(), 0xFFFF7A5C.toInt(), 0xFFD24D9B.toInt()),
         ),
         WallpaperPreset(
-            "gradient-tide", "Pool height", "Low tide", "Blue-hour silk streams toward a broad, rolling pool of turquoise.",
+            "gradient-tide", "Pool height", "Low tide", "Blue-hour swells roll toward a turquoise pool, with light through their crests.",
             WallpaperKind.GRADIENT,
             listOf(0xFF04101E.toInt(), 0xFF2FC4C0.toInt(), 0xFF4A62E0.toInt()),
         ),
         WallpaperPreset(
-            "glass-prism", "Rib spacing", "Fluted glass", "Light moves behind ribbed glass. Each rib bends it and splits its edges into color.",
+            "glass-prism", "Rib spacing", "Fluted glass", "A glowing bar and two spheres drift behind ribbed glass. Each rib bends them and splits their edges into color.",
             WallpaperKind.GLASS,
             listOf(0xFF0D0718.toInt(), 0xFFFFA865.toInt(), 0xFF8740C6.toInt()),
         ),
         WallpaperPreset(
-            "texture-basalt", "Light direction", "Basalt", "A cool mineral sheen and warm light sweep across the fractured faces of a basalt gorge.",
+            "texture-basalt", "Light direction", "Basalt", "Warm light rises from a basalt gorge while a cool mineral sheen sweeps across its broken columns.",
             WallpaperKind.TEXTURE,
             listOf(0xFF02060B.toInt(), 0xFF54C9D5.toInt(), 0xFFFF7844.toInt()),
         ),
         WallpaperPreset(
-            "ascii-echo", "Trace height", "Echo trace", "A phosphor sweep leaves a waterfall of glowing character traces.",
+            "ascii-echo", "Trace height", "Echo trace", "A phosphor sweep leaves a landscape of character ridges that recede to the horizon.",
             WallpaperKind.ASCII, listOf(0xFF080611.toInt(), 0xFFE187AC.toInt(), 0xFF8785DF.toInt()),
         ),
         WallpaperPreset(
-            "texture-satin", "Fold depth", "Folded satin", "Soft ridges of mulberry silk catch light along their folded edges.",
+            "texture-satin", "Fold depth", "Folded satin", "Heavy folds of mulberry satin roll toward a soft light and fall away into shadow.",
             WallpaperKind.TEXTURE, listOf(0xFF100A16.toInt(), 0xFFC383AD.toInt(), 0xFFEDA875.toInt()),
         ),
         WallpaperPreset(
@@ -195,12 +195,12 @@ object WallpaperCatalog {
         ),
         WallpaperPreset(
             "texture-topography", "Contour spacing", "Topography",
-            "Fine survey lines trace two shifting ridges and the narrow pass between them.",
+            "Survey lines wrap a lit model of a mountain pass while a pulse of light travels through it.",
             WallpaperKind.TEXTURE, listOf(0xFF020C11.toInt(), 0xFF61E2CA.toInt(), 0xFFFCC793.toInt()),
         ),
         WallpaperPreset(
             "gradient-silk", "Twist", "Silk",
-            "Two translucent lengths of sea green silk twist through a shaft of light.",
+            "Two translucent ribbons of sea green and periwinkle silk twist around each other into the distance.",
             WallpaperKind.GRADIENT, listOf(0xFF021118.toInt(), 0xFF60F3D2.toInt(), 0xFF6590EA.toInt()),
         ),
         WallpaperPreset(
@@ -210,17 +210,17 @@ object WallpaperCatalog {
         ),
         WallpaperPreset(
             "orbit-starfall", "Meteor angle", "Starfall",
-            "Meteors cross a river of starlight above a jagged mountain skyline.",
+            "Meteors fall past a river of starlight and light the snow on three mountain ranges.",
             WallpaperKind.ORBIT, listOf(0xFF010417.toInt(), 0xFF7296FF.toInt(), 0xFFFFB88B.toInt()),
         ),
         WallpaperPreset(
             "texture-halftone", "Dot spacing", "Halftone",
-            "Two inks overlap on black paper. Each dot swells with the passing wave.",
+            "Two waves of ink roll over each other on black paper. The light on each sets the size of its dots.",
             WallpaperKind.TEXTURE, listOf(0xFF090412.toInt(), 0xFFFF5574.toInt(), 0xFF9582FF.toInt()),
         ),
         WallpaperPreset(
             "gradient-leak", "Film exposure", "Light leak",
-            "Red light spills past the edge of a film frame and leaves a soft apricot burn.",
+            "Sheets of film fan out from an apricot burn, and their cut edges split the light into color.",
             WallpaperKind.GRADIENT, listOf(0xFF110515.toInt(), 0xFFFF392F.toInt(), 0xFFFFBD75.toInt()),
         ),
         WallpaperPreset(
