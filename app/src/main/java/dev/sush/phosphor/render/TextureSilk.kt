@@ -37,7 +37,7 @@ internal class TextureSilk(private val k: RenderKit, private val halftone: Halft
         Fold(1.05f, 420f, 40f, 300f, 170f, 17f, 0.94f,
             floatArrayOf(-0.12f, 0.525f, 0.42f, 0.535f, 0.98f, 0.35f, 0.70f, -0.06f),
             floatArrayOf(-0.5f, 0.05f, -0.1f, 0.02f, 0.0f, 0.0f, 0.0f, -0.2f)),
-        Fold(1.4f, 380f, 50f, 150f, 330f, 24f, 1f,
+        Fold(1.4f, 380f, 50f, 150f, 330f, 34f, 0.94f,
             floatArrayOf(-0.10f, 0.63f, 0.36f, 0.62f, 0.50f, 0.86f, 1.12f, 0.885f),
             floatArrayOf(-0.10f, 1.3f, 0.2f, 1.4f, 0.4f, 1.4f, 1.1f, 1.3f)),
     )
