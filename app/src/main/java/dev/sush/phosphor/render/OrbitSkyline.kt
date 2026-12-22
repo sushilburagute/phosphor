@@ -17,7 +17,6 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * A ring of light, a bay and a city share one camera that stands on a hill. The horizon is the
@@ -115,7 +114,7 @@ internal class OrbitSkyline(private val orbit: OrbitKit) {
         // On short screens the hill steps back, or it would cover the whole town.
         val low = .045f * (1f - (h / 1900f).coerceAtMost(1f))
         return if (near) h * (low + .872f + .07f * smooth(u * 1.05f + .06f) + .005f * sin(u * 9f + 1f))
-        else h * (low + .93f - .022f * smooth((u - .3f) * 1.5f) + .003f * sin(u * 7f))
+        else h * (low + .908f - .024f * smooth((u - .35f) * 1.6f) + .003f * sin(u * 7f))
     }
 
     private fun hills(canvas: Canvas, f: Frame, glow: Float) {

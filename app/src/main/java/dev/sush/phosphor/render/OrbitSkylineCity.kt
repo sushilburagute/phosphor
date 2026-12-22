@@ -34,6 +34,7 @@ internal class SkylineCity(private val k: RenderKit) {
     private val path = Path()
     private val corner = FloatArray(16)
     private val panes = Array(2) { FloatArray(PANES * 2) }
+    private val paneCount = IntArray(2)
     private val dashes = Array(4) { FloatArray(SHORE * DASHES * 4) }
     private val dashCount = IntArray(4)
     private val cable = FloatArray(CABLE * 4 * 3)
@@ -76,7 +77,7 @@ internal class SkylineCity(private val k: RenderKit) {
         light(f, camera, lit)
         lamps(canvas, 0, power)
         reflections(canvas, f, camera, focal, lit, power)
-        bridge(canvas, f, camera, power)
+        bridge(canvas, f, camera, focal, power)
         var next = 0
         for (slice in 1 until SLICES) {
             lamps(canvas, slice, power)
@@ -125,20 +126,20 @@ internal class SkylineCity(private val k: RenderKit) {
             id++
             if (z < 1500f && land(x, z)) {
                 val avenue = i % 3 == 0
-                if (avenue || j % 2 == 0) put(x + if (j % 2 == 0) 7f else -7f, z, if (avenue && i % 9 != 0) WARM else if (i % 2 == 0) COOL else WARM, if (avenue) 4.1f else 1.7f, id)
+                if (avenue && j % 4 < 2 || !avenue && j % 2 == 0) put(x + if (j % 2 == 0) 7f else -7f, z, if (avenue && i % 9 != 0) WARM else if (i % 2 == 0) COOL else WARM, if (avenue) 4.1f else 1.5f, id)
             }
         }
         for (j in -28..62) for (i in 0..250) {
             val v = j * BLOCK_V - 500f; val u = i * LAMP_GAP - 1500f
             val x = u * c + v * s; val z = 840f + v * c - u * s
             id++
-            if (z < 1500f && i % 2 == 0 && land(x, z)) put(x, z, if (j % 4 == 0) COOL else WARM, if (j % 4 == 0) 2.7f else 1.4f, id)
+            if (z < 1500f && i % 2 == 0 && land(x, z)) put(x, z, if (j % 4 == 0) COOL else WARM, if (j % 4 == 0) 2.3f else 1.2f, id)
         }
         // Porches, yards and quays between the streets.
         for (i in 0 until 1100) {
             val q = (fraction(i * 13 + 5) - .5f) * 2f * edge
             val z = 1f / (1f / 1500f + (1f / NEAR - 1f / 1500f) * fraction(i * 17 + 8))
-            if (land(q * z, z)) put(q * z, z, if (i % 7 == 0) EMBER else if (i % 3 == 0) COOL else WARM, 1f + 1.6f * fraction(i * 5), i + 4000)
+            if (land(q * z, z)) put(q * z, z, if (i % 7 == 0) EMBER else if (i % 3 == 0) COOL else WARM, .8f + 1.5f * fraction(i * 5).pow(2f), i + 4000)
         }
         // Beyond the bay the lamps gather along a few roads that follow the coast.
         for (i in 0 until 1900) {
@@ -158,7 +159,7 @@ internal class SkylineCity(private val k: RenderKit) {
             val q = x / z * lens
             // Heights peak downtown and fall away toward the houses under the hill.
             val core = exp(-((q + .13f) * (q + .13f) / .011f + (z - 1130f) * (z - 1130f) / 70000f))
-            if (fraction(n + 3) > .3f + .6f * core) continue
+            if (fraction(n + 3) > .24f + .66f * core) continue
             val tall = 9f + 20f * fraction(n + 9).pow(2f) + core * (60f + 300f * fraction(n + 21).pow(1.7f))
             towers += Tower(x, z, 11f + 10f * fraction(n + 5), 9f + 7f * fraction(n + 6), tall, n)
         }
@@ -225,6 +226,15 @@ internal class SkylineCity(private val k: RenderKit) {
 
     /** Lamplight on the asphalt draws the avenues toward one vanishing point on the horizon. */
     private fun streets(canvas: Canvas, camera: Camera3, focal: Float, power: Float) {
+        k.additive(ink, true)
+        ink.color = alpha(mix(tints[EMBER], tints[WARM], .4f), (36 * power).toInt())
+        // Two widths laid over each other soften the curb.
+        street(canvas, camera, focal, 10f)
+        street(canvas, camera, focal, 5f)
+        k.reset(ink)
+    }
+
+    private fun street(canvas: Canvas, camera: Camera3, focal: Float, half: Float) {
         val c = cos(GRID); val s = sin(GRID)
         path.rewind()
         for (i in -12..18) {
@@ -241,16 +251,13 @@ internal class SkylineCity(private val k: RenderKit) {
             if (to <= from) continue
             for (edge in 0..3) {
                 val v = if (edge == 0 || edge == 3) from else to
-                val side = u + if (edge < 2) -9f else 9f
+                val side = u + if (edge < 2) -half else half
                 if (!camera.project(side * c + v * s, -EYE, 840f + v * c - side * s, 60f)) continue
                 if (edge == 0) path.moveTo(camera.x, camera.y) else path.lineTo(camera.x, camera.y)
             }
             path.close()
         }
-        k.additive(ink, true)
-        ink.color = alpha(mix(tints[EMBER], tints[WARM], .4f), (74 * power).toInt())
         canvas.drawPath(path, ink)
-        k.reset(ink)
     }
 
     private fun light(f: Frame, camera: Camera3, lit: Float) {
@@ -292,7 +299,7 @@ internal class SkylineCity(private val k: RenderKit) {
             val brush = (slice * TINTS + tint) * SIZES + level
             // Each lamp pools a little light on the street around it.
             // Nested discs fall off softly without a gradient per lamp.
-            if (level > 0) for (ring in 0..level) sparks.draw(canvas, brush, WIDTHS[level] * (1.7f + 1.25f * ring),
+            if (level > 0) for (ring in 0..level) sparks.draw(canvas, brush, WIDTHS[level] * (1.6f + .95f * ring),
                 alpha(if (tint == WARM) mix(tints[WARM], tints[EMBER], .4f) else tints[tint], (HALOS[level] * power).toInt()), k)
             val core = if (level > 1) mix(tints[tint], Color.WHITE, .7f) else tints[tint]
             sparks.draw(canvas, brush, WIDTHS[level], alpha(core, (CORES[level] * power).toInt()))
@@ -303,6 +310,7 @@ internal class SkylineCity(private val k: RenderKit) {
     private fun reflections(canvas: Canvas, f: Frame, camera: Camera3, focal: Float, lit: Float, power: Float) {
         dashCount.fill(0)
         val time = f.t * f.amount
+        val size = (focal / 1000f).pow(.8f)
         for (i in 0 until SHORE) {
             if (lampRank[i] > lit + .15f || !camera.project(shoreX[i], -EYE, shoreZ[i] - 40f)) continue
             val length = focal * EYE * (1f / 1300f - 1f / 3100f) * (.3f + .8f * fraction(i * 3 + 7).pow(1.5f))
@@ -313,7 +321,7 @@ internal class SkylineCity(private val k: RenderKit) {
                 val z = EYE * focal / (y - camera.y + EYE * focal / shoreZ[i])
                 if (z < nearShore(shoreX[i] / shoreZ[i] * focal / 1000f) + 60f) break
                 val sway = sin(d * 2.4f + i * 1.9f + time * 2.2f)
-                val half = (1.6f + 5.2f * u) * (.75f + .35f * sway)
+                val half = (1.6f + 5.2f * u) * (.75f + .35f * sway) * size
                 val set = (if (warm) 0 else 2) + if (u < .42f) 0 else 1
                 val at = dashCount[set]
                 val into = dashes[set]
@@ -322,19 +330,24 @@ internal class SkylineCity(private val k: RenderKit) {
                 dashCount[set] = at + 4
             }
         }
-        line.strokeWidth = 2f
+        line.strokeWidth = 2f * size
         for (set in 0..3) {
             line.color = alpha(tints[if (set < 2) WARM else COOL], ((if (set % 2 == 0) 235 else 125) * power).toInt())
             canvas.drawLines(dashes[set], 0, dashCount[set], line)
         }
     }
 
-    private fun bridge(canvas: Canvas, f: Frame, camera: Camera3, power: Float) {
+    private fun bridge(canvas: Canvas, f: Frame, camera: Camera3, focal: Float, power: Float) {
         // Deck, main cables and hangers, all in ground space from the near quay to the far shore.
         val x0 = 500f; val z0 = 1150f; val x1 = -330f; val z1 = 3000f
+        fun wet(u: Float): Boolean {
+            val z = z0 + (z1 - z0) * u
+            return z > nearShore((x0 + (x1 - x0) * u) / z * focal / 1000f) + 70f
+        }
         fun at(u: Float, up: Float) = camera.project(x0 + (x1 - x0) * u, -EYE + up, z0 + (z1 - z0) * u)
         fun sag(u: Float): Float {
-            val (a, b) = when { u < PIER_A -> -PIER_A to PIER_A; u < PIER_B -> PIER_A to PIER_B; else -> PIER_B to 2f - PIER_B }
+            val a = if (u < PIER_A) -PIER_A else if (u < PIER_B) PIER_A else PIER_B
+            val b = if (u < PIER_A) PIER_A else if (u < PIER_B) PIER_B else 2f - PIER_B
             val m = (u - a) / (b - a) * 2f - 1f
             return DECK + 6f + (MAST - DECK - 6f) * m * m
         }
@@ -364,7 +377,7 @@ internal class SkylineCity(private val k: RenderKit) {
             canvas.drawLine(bx + 5f * scale, by, camera.x + 5f * scale, camera.y, line)
             k.glow(canvas, k.glowB, camera.x, camera.y, 26f * scale, 26f * scale, (240 * power).toInt(), RenderKit.Mode.SCREEN)
         }
-        for (i in 4..44) {
+        for (i in 0..44) {
             // Lamps on the deck, spaced evenly in the world, double as their own reflections.
             at(i / 44f, DECK + 3f)
             val r = (.9f + 2.2f * camera.scale)
@@ -372,9 +385,15 @@ internal class SkylineCity(private val k: RenderKit) {
             canvas.drawCircle(camera.x, camera.y, r * 2.6f, ink)
             ink.color = alpha(mix(tints[WARM], Color.WHITE, .35f), (235 * power).toInt())
             canvas.drawCircle(camera.x, camera.y, r, ink)
-            val drop = 2f * DECK * camera.scale
-            ink.color = alpha(tints[WARM], (80 * power).toInt())
-            canvas.drawRect(camera.x - r, camera.y + drop * .9f, camera.x + r, camera.y + drop * (1.3f + .5f * fraction(i)), ink)
+            if (!wet(i / 44f)) continue
+            // Three shrinking dashes read as a reflection broken by ripples.
+            val x = camera.x; val y = camera.y + 2f * DECK * camera.scale
+            ink.color = alpha(tints[WARM], (96 * power).toInt())
+            for (d in 0..2) {
+                val half = r * (1.5f - .35f * d)
+                val sway = sin(i * 2.1f + d * 2.6f + f.t * f.amount * 2f) * r * .7f
+                canvas.drawRect(x - half + sway, y + d * r * 2.6f, x + half + sway, y + d * r * 2.6f + r * 1.1f, ink)
+            }
         }
     }
 
@@ -392,7 +411,7 @@ internal class SkylineCity(private val k: RenderKit) {
         val air = (b.z / 6500f).coerceAtMost(.6f)
         val haze = mix(f.c0, f.c1, .4f)
         val body = mix(f.c0, f.c1, .07f)
-        panes.indices.forEach { count[it] = 0 }
+        paneCount.fill(0)
         for (i in 0..3) {
             val j = (i + 1) and 3
             // Screen winding tells which walls face us.
@@ -419,13 +438,11 @@ internal class SkylineCity(private val k: RenderKit) {
         line.strokeWidth = (1.7f * scale).coerceIn(1.1f, 4f)
         for (tone in 0..1) {
             line.color = alpha(mix(tints[if (tone == 0) WARM else COOL], Color.WHITE, .35f), (250 * power).toInt())
-            canvas.drawPoints(panes[tone], 0, count[tone], line)
+            canvas.drawPoints(panes[tone], 0, paneCount[tone], line)
         }
         if (b.h > 130f) k.glow(canvas, k.glowB, corner[6], corner[7], 9f * scale, 9f * scale,
             ((120 + 100 * sin(f.t * f.amount * 2f + b.id)) * power).toInt(), RenderKit.Mode.SCREEN)
     }
-
-    private val count = IntArray(2)
 
     private fun windows(b: Tower, i: Int, j: Int, lit: Float) {
         val across = ((if (i % 2 == 0) b.w else b.d) * 2f / 5.2f).toInt()
@@ -434,14 +451,14 @@ internal class SkylineCity(private val k: RenderKit) {
             val n = b.id * 61 + i * 7919 + row * 131 + col * 17
             if (fraction(n) > lit * .62f) continue
             val tone = if (fraction(b.id * 3 + row * 5) < .62f) 0 else 1
-            if (count[tone] + 2 > panes[tone].size) return
+            if (paneCount[tone] + 2 > panes[tone].size) return
             val u = (col + .5f) / across; val v = (row + .1f) / floors
             val x0 = corner[i * 4] + (corner[j * 4] - corner[i * 4]) * u
             val y0 = corner[i * 4 + 1] + (corner[j * 4 + 1] - corner[i * 4 + 1]) * u
             val x1 = corner[i * 4 + 2] + (corner[j * 4 + 2] - corner[i * 4 + 2]) * u
             val y1 = corner[i * 4 + 3] + (corner[j * 4 + 3] - corner[i * 4 + 3]) * u
-            panes[tone][count[tone]++] = x0 + (x1 - x0) * v
-            panes[tone][count[tone]++] = y0 + (y1 - y0) * v
+            panes[tone][paneCount[tone]++] = x0 + (x1 - x0) * v
+            panes[tone][paneCount[tone]++] = y0 + (y1 - y0) * v
         }
     }
 
@@ -462,7 +479,7 @@ internal class SkylineCity(private val k: RenderKit) {
         const val LAMPS = 6400
         const val SHORE = 120
         const val CARS = 150
-        const val TOWERS = 120
+        const val TOWERS = 240
         const val PANES = 420
         const val DASHES = 15
         const val CABLE = 48
@@ -481,6 +498,6 @@ internal class SkylineCity(private val k: RenderKit) {
         val EDGES = floatArrayOf(1500f, 1220f, 1040f, 870f, 700f, 0f)
         val WIDTHS = floatArrayOf(1.4f, 2f, 2.9f, 4.1f, 5.6f)
         val CORES = intArrayOf(205, 245, 255, 255, 255)
-        val HALOS = intArrayOf(0, 34, 40, 38, 34)
+        val HALOS = intArrayOf(0, 28, 34, 34, 30)
     }
 }

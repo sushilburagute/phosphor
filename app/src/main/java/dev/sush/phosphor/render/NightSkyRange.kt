@@ -133,7 +133,8 @@ internal class NightSkyRange(private val layer: Int) {
                     amp *= .5f; freq *= 2.07f
                 }
                 val hills = .17f * smooth(1f - abs(d) * .9f) * noise.sample(wx * .008f + 50f, wz * .01f)
-                field[z * COLS + x] = rise * (peak * (.8f + .3f * sum) + sum * (.1f + .06f * peak) + hills)
+                // The front edge comes down to the valley, or it would show as a cut wall.
+                field[z * COLS + x] = smooth((d + 1f) * 4f) * rise * (peak * (.8f + .3f * sum) + sum * (.1f + .06f * peak) + hills)
             }
         }
         val shade = IntArray(COLS * SLICES)
