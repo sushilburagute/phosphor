@@ -12,7 +12,7 @@ internal class AuroraScene(k: RenderKit) {
     private val sunlight = SolsticeLight(k)
 
     fun draw(canvas: Canvas, f: Frame, solstice: Boolean) {
-        if (solstice) sunlight.draw(canvas, f, f.sunX) else land.draw(canvas, f)
+        if (solstice) sunlight.draw(canvas, f) else land.draw(canvas, f)
     }
 
     fun release() {

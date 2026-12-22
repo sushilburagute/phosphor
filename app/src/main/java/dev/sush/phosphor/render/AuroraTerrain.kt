@@ -26,7 +26,8 @@ internal class AuroraTerrain(private val lamps: FloatArray, private val ridges: 
     /**
      * One plane. [profile] holds evenly spaced crest heights, west to east. The lamp stands
      * [lampHeight] above the shore and [lampDepth] behind the front of the plane, so a negative
-     * value lights the faces we see and a positive one leaves them backlit. [gain] is its exposure.
+     * value lights the faces we see and a positive one leaves them backlit. [gain] is its exposure, and [foot] how far
+     * below the shore it stands.
      */
     class Ridge(val profile: IntArray, val depth: Float, val terrace: Float, val lampHeight: Float,
         val lampDepth: Float, val reach: Float, val snow: Float, val seed: Int, val gain: Float = 1f, val foot: Float = 0f)
@@ -68,7 +69,7 @@ internal class AuroraTerrain(private val lamps: FloatArray, private val ridges: 
     fun aim(x: Float, strength: Float, color: Int) {
         var i = 0
         while (i < lamps.size - 2 && lamps[i + 1] < x) i++
-        val u = ((x - lamps[i]) / (lamps[i + 1] - lamps[i])).coerceIn(0f, 1f)
+        val u = (((x - lamps[i]) / (lamps[i + 1] - lamps[i])).coerceIn(0f, 1f) * 16f).roundToInt() / 16f
         for (l in lamps.indices) light(l, strength * when (l) { i -> 1f - u; i + 1 -> u; else -> 0f }, color)
     }
 
@@ -151,7 +152,13 @@ internal class AuroraTerrain(private val lamps: FloatArray, private val ridges: 
                     val shade = relief.shade[at].toInt() and 255
                     if (shade == 0) continue
                     val c = mix(mix(dark, pale, shade / 255f), haze, fog)
-                    pixels[at] = if (row == relief.skyline[x]) alpha(c, relief.edgeAlpha[x]) else c
+                    var cover = if (row == relief.skyline[x]) relief.edgeAlpha[x] / 255f else 1f
+                    if (ridges[layer].foot > 0f) {
+                        // A butte on the plain ends at its foot, and where it has no height.
+                        cover *= smooth(((relief.rows - TOE - relief.skyline[x]) * STEP - 24f) / 14f) *
+                            (1f - smooth((row - (relief.rows - TOE) + 3) / 9f))
+                    }
+                    pixels[at] = alpha(c, (cover * 255f).toInt())
                 }
             }
             inks[layer] = pixels
@@ -184,7 +191,7 @@ internal class AuroraTerrain(private val lamps: FloatArray, private val ridges: 
                     val step = ridge.terrace * (0.85f + 0.3f * fold)
                     val bed = floor(rock / step)
                     val v = rock / step - bed
-                    rock = (bed + smooth((v - 0.12f) / 0.5f)) * step * 0.86f + rock * 0.14f + scree * 1.6f
+                    rock = (bed + smooth((v - 0.10f) / 0.42f)) * step * 0.90f + rock * 0.10f + scree * 0.9f
                 }
                 heights[z * COLS + x] = rock
             }
@@ -226,7 +233,23 @@ internal class AuroraTerrain(private val lamps: FloatArray, private val ridges: 
                 light[l][at] = ((light[l][at].toInt() and 255) * edgeAlpha[x] / 255).toByte()
             }
         }
+        if (ridge.lampDepth > 0f) rim(ridge, rows, skylines, light)
         return Relief(rows, shade, light, skylines, edgeAlpha)
+    }
+
+    /** A plane with its lamp behind it glows along the crest, most where the crest falls toward the lamp. */
+    private fun rim(ridge: Ridge, rows: Int, skylines: IntArray, light: Array<ByteArray>) {
+        for (l in lamps.indices) for (x in 0 until COLS) {
+            val away = lamps[l] - (LEFT + x * STEP)
+            val side = if (away > 0f) 4 else -4
+            val fall = skylines[(x + side).coerceIn(0, COLS - 1)] - skylines[(x - side).coerceIn(0, COLS - 1)]
+            val glow = 250f * exp(-abs(away) / ridge.reach) * (0.30f + 0.70f * smooth(fall / 7f + 0.2f))
+            for (row in 0 until RIM) {
+                val at = minOf(skylines[x] + row, rows - 1) * COLS + x
+                val v = 1f - row / RIM.toFloat()
+                light[l][at] = ((light[l][at].toInt() and 255) + glow * v * v).toInt().coerceAtMost(255).toByte()
+            }
+        }
     }
 
     /** Ambient relief into [out] 0, then the light from every lamp with its cast shadow. */
@@ -291,6 +314,7 @@ internal class AuroraTerrain(private val lamps: FloatArray, private val ridges: 
         /** Rise per slice from looking slightly down on the land. */
         private const val TILT = 0.24f
         private const val LEVELS = 768
+        private const val RIM = 6
         private val SHOULDER = IntArray(1200) { Light3.shoulder(it.toFloat()) }
         private val SHADOW_STEPS = floatArrayOf(5f, 11f, 20f, 34f, 55f, 85f)
     }
