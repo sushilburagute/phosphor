@@ -14,18 +14,21 @@ import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Daybreak: four banks of cumulus around a buried sun, printed as a halftone. A bank is a pile
- * of spheres carrying smaller spheres, splatted into a small depth and normal buffer. The sun
- * hangs between the far bank and the rest, so the far clouds are lit from the front and the
- * near ones turn into dark billows with glowing edges. Dot size then follows that shading.
+ * Daybreak: three banks of cumulus with the sun hidden behind the nearest one, printed as a
+ * fine halftone. A bank is a row of broad spheres carrying softer, smaller ones, splatted into
+ * a depth and normal buffer. The hidden sun lights the two far banks from below, throws a fan
+ * of light between them, and leaves the near bank dark with a glowing edge.
  */
 internal class GradientClouds {
     // Buffer: height toward the viewer, normal, and the bank that owns the cell (-1 is sky).
@@ -65,6 +68,8 @@ internal class GradientClouds {
     private var sorted = FloatArray(0)
     private val starts = IntArray(SIZES + 1)
 
+    private var rim = FloatArray(0)
+    private var above = IntArray(0)
     private var sunX = 0f
     private var sunY = 0f
     private var bigX = 0f
@@ -77,7 +82,7 @@ internal class GradientClouds {
         colors(f)
         val t = f.t * PACE
         sunX = 610f + 240f * f.variation(61) + 14f * sin(t * 0.21f) * f.amount + f.shiftX(0.25f)
-        sunY = f.h * (0.796f + 0.006f * sin(t * 0.27f) * f.amount) + f.shiftY(0.2f)
+        sunY = f.h * (0.800f + 0.005f * sin(t * 0.27f) * f.amount) + f.shiftY(0.2f)
         bank.fill(-1)
         for (b in 0 until BANKS) splat(f, b, t)
         shade(f)
@@ -97,60 +102,59 @@ internal class GradientClouds {
         val n = c * r
         z = FloatArray(n); nx = FloatArray(n); ny = FloatArray(n); light = FloatArray(n); raw = FloatArray(n)
         bank = ByteArray(n); pixels = IntArray(n)
+        rim = FloatArray(c); above = IntArray(c)
         val image = createBitmap(c, r)
         bitmap = image
         matrix.setScale(size, size)
         ink = BitmapShader(image, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(matrix) }
     }
 
-    /** Grow each bank once: big billows, puffs on their faces, and smaller puffs on those. */
+    /** Grow each bank once: broad billows first, then puffs round their crowns, then a little relief. */
     private fun pile(f: Frame) {
         if (pileHeight == f.h && pileSeed == f.seed && puffs.isNotEmpty()) return
         pileHeight = f.h; pileSeed = f.seed
-        unit = min(0.82f, f.h / 1700f).coerceAtLeast(0.3f)
-        spacing = 205f * unit
+        unit = min(1f, f.h / 1700f).coerceAtLeast(0.3f)
+        spacing = 210f * unit
         // The tiers under the crest close the gaps on its steep sides.
-        perBank = ceil(1560f / spacing).toInt() * TIERS
+        perBank = ceil(1700f / spacing).toInt() * TIERS
         puffs = FloatArray(BANKS * perBank * FAMILY * 4)
         var o = 0
         for (parent in 0 until BANKS * perBank) {
             val salt = parent * 97 + f.seed * 31 + 7
-            val big = RADII[parent / perBank] * unit * (0.78f + 0.5f * fraction(salt))
+            val big = RADII[parent / perBank] * unit * (0.80f + 0.42f * fraction(salt))
             puffs[o + 3] = big
             o += 4
             for (child in 0 until CHILDREN) {
                 val s = salt + child * 13 + 1
-                // Fan the puffs over the upper, visible face; the crown gets most of them.
-                val turn = PI.toFloat() * (1.02f + 0.96f * (child + 0.8f * fraction(s)) / CHILDREN)
-                val tilt = 0.45f + 1.05f * fraction(s + 4)
-                val r = big * (0.36f + 0.24f * fraction(s + 8))
-                val x = cos(turn) * sin(tilt) * big * 0.9f
-                val y = sin(turn) * sin(tilt) * big * 0.9f
-                val front = cos(tilt) * big * 0.9f
+                val turn = PI.toFloat() * (0.98f + 1.04f * (child + 0.7f * fraction(s)) / CHILDREN)
+                val tilt = 0.75f + 0.75f * fraction(s + 4)
+                val r = big * (0.40f + 0.22f * fraction(s + 8))
+                val x = cos(turn) * sin(tilt) * big * 0.80f
+                val y = sin(turn) * sin(tilt) * big * 0.80f
+                val front = cos(tilt) * big * 0.80f
                 puffs[o] = x; puffs[o + 1] = y; puffs[o + 2] = front; puffs[o + 3] = r
                 o += 4
                 for (grain in 0 until GRAINS) {
                     val g = s * 7 + grain * 11
-                    val a = 2f * PI.toFloat() * (grain + fraction(g)) / GRAINS
-                    val lean = 0.5f + 0.95f * fraction(g + 3)
-                    puffs[o] = x + cos(a) * sin(lean) * r * 0.9f
-                    puffs[o + 1] = y + sin(a) * sin(lean) * r * 0.9f
-                    puffs[o + 2] = front + cos(lean) * r * 0.9f
-                    puffs[o + 3] = r * (0.34f + 0.26f * fraction(g + 5))
+                    val a = turn + 2.2f * ((grain + fraction(g)) / GRAINS - 0.5f)
+                    val lean = 0.8f + 0.7f * fraction(g + 3)
+                    puffs[o] = x + cos(a) * sin(lean) * r * 0.78f
+                    puffs[o + 1] = y + sin(a) * sin(lean) * r * 0.78f
+                    puffs[o + 2] = front + cos(lean) * r * 0.78f
+                    puffs[o + 3] = r * (0.42f + 0.20f * fraction(g + 5))
                     o += 4
                 }
             }
         }
     }
 
-    /** Skyline of each bank, as a share of the height. They open a valley around the sun. */
+    /** Skyline of each bank, as a share of the height. The two far ones part above the sun. */
     private fun crest(b: Int, x: Float): Float {
         fun hill(at: Float, wide: Float): Float { val d = (x - at) / wide; return exp(-d * d) }
         return when (b) {
-            0 -> 0.700f - 0.300f * hill(sunX - 380f, 330f) - 0.165f * hill(sunX + 330f, 230f)
-            1 -> 0.892f - 0.275f * hill(sunX + 440f, 290f) - 0.16f * hill(sunX - 610f, 280f)
-            2 -> 0.918f - 0.190f * hill(sunX - 600f, 330f) - 0.05f * hill(sunX + 420f, 200f)
-            else -> 0.955f - 0.050f * hill(sunX + 330f, 260f)
+            0 -> 0.690f - 0.140f * hill(sunX + 270f, 230f) - 0.060f * hill(sunX - 190f, 170f)
+            1 -> 0.815f - 0.335f * hill(sunX - 490f, 330f) - 0.140f * hill(sunX + 470f, 190f)
+            else -> 0.850f - 0.028f * hill(sunX + 20f, 230f) - 0.040f * hill(sunX - 600f, 220f)
         }
     }
 
@@ -167,7 +171,7 @@ internal class GradientClouds {
             val salt = b * 53 + p * 19
             val o = (b * perBank + p) * FAMILY * 4
             val big = puffs[o + 3]
-            val y = f.h * crest(b, x) + big * (0.75f + tier * 1.25f + 0.5f * (fraction(salt + f.seed) - 0.5f)) + lift
+            val y = f.h * crest(b, x) + big * (0.75f + tier * TIER[b] + 0.5f * (fraction(salt + f.seed) - 0.5f)) + lift
             val breath = 1f + 0.035f * sin(t * 0.6f + salt) * f.amount
             bigX = x; bigY = y; bigInv = 1f / (big * 1.45f)
             for (n in 0 until FAMILY) {
@@ -193,7 +197,7 @@ internal class GradientClouds {
         val r2 = r * r
         val inv = 1f / r
         // Where two puffs meet, blend over a soft width so creases look like vapor, not marbles.
-        val melt = r * 0.24f
+        val melt = r * 0.55f
         val own = inv * (1f - FAMILY_NORMAL)
         val kinX = (cx - bigX) * bigInv * FAMILY_NORMAL; val kinY = (cy - bigY) * bigInv * FAMILY_NORMAL
         val slope = own + bigInv * FAMILY_NORMAL
@@ -224,69 +228,60 @@ internal class GradientClouds {
 
     private fun shade(f: Frame) {
         val power = smooth(f.reveal * 1.2f)
-        val close = 1f / (335f * unit * 335f * unit)
-        val broad = 1f / (1040f * unit * 1040f * unit)
-        val disc = 98f * unit
-        val eclipse = 1f / (disc * disc * disc * disc * 3f)
-        val strand = f.t * PACE * 0.25f + 5f * f.variation(67)
+        val close = 1f / (300f * unit * 300f * unit)
+        val broad = 1f / (900f * unit * 900f * unit)
+        val sway = f.t * PACE * 0.13f + 6f * f.variation(67)
+        rim.fill(0f); above.fill(-1)
+        val fade = exp(-cell / (17f * unit))
         for (j in 0 until rows) {
             val y = (j + 0.5f) * cell
             val v = y / f.h
             val dy = sunY - y
-            val dock = 1f - smooth((v - 0.84f) / 0.05f)
+            val dock = 1f - smooth((v - 0.815f) / 0.07f)
             for (i in 0 until cols) {
                 val at = j * cols + i
                 val dx = sunX - (i + 0.5f) * cell
                 val d2 = dx * dx + dy * dy
-                val fall = 0.62f / (1f + d2 * close) + 0.40f / (1f + d2 * broad)
-                val glow = fall * fall
+                val near = 1f / (1f + d2 * close)
+                val fall = 0.55f * near + 0.60f / (1f + d2 * broad)
                 val b = bank[at].toInt()
-                val d = sqrt(d2)
-                // The disc hangs in front of the far bank and behind the others.
-                val sun = if (b < 1) (1f - smooth((d - disc) / (cell * 2f))) * power else 0f
-                var value = if (b < 0) 0.05f + 0.50f * glow * power else {
-                    // The far banks catch the sun full on, the near ones only on their flanks.
-                    // Puffs right before the disc turn dark, with the light leaking round them.
-                    val veiled = if (b == 0) 0f else 200f / (1f + d2 * d2 * eclipse)
-                    val lz = (FACING[b] - veiled) * unit
+                // Shafts of light open upward between the banks.
+                val angle = atan2(dx, max(dy, 1f))
+                val shafts = 0.62f + 0.38f * sin(angle * 6f + sway) * sin(angle * 10f - sway * 1.7f + 1f)
+                val glow = near * (0.45f + 0.55f * near) * shafts
+                // Distance below the bank's own outline, for the thin edge the sun shines through.
+                rim[i] = if (b != above[i]) (if (b > above[i]) 1f else 0f) else rim[i] * fade
+                above[i] = b
+                val value = if (b < 0) 0.012f + (0.55f * glow + 0.05f * fall) * power else {
+                    val lz = FACING[b] * unit
                     val n = 1f / sqrt(d2 + lz * lz)
                     val ax = nx[at]; val ay = ny[at]
                     val az = sqrt((1f - ax * ax - ay * ay).coerceAtLeast(0f))
-                    val facing = (ax * dx + ay * dy + az * lz) * n
-                    val key = smooth((facing + 0.14f) / 1.0f)
-                    // Thin vapor at a billow's edge lets the sun through from behind.
-                    val limb = (1f - az) * (1f - az)
-                    val through = limb * smooth(0.55f + 0.6f * (ax * dx + ay * dy) * n) * GLOW[b]
-                    val hollow = (0.55f + 0.45f * smooth((z[at] - b * FLOOR) / (RADII[b] * unit * 1.1f))) * (1f - occlusion(i, j, at))
-                    val sky = 0.07f + 0.08f * (0.5f - 0.5f * ay) + 0.03f * az
-                    sky * hollow + ((key * KEY[b] * (0.45f + 0.55f * hollow) + through) * fall + HAZE[b] * glow) * power
+                    // Light wraps far round vapor, so the terminator is a long, soft ramp.
+                    val wrap = (0.5f + 0.5f * (ax * dx + ay * dy + az * lz) * n).coerceIn(0f, 1f)
+                    // Billows glow where their thin sides turn toward the sun.
+                    val thin = (1f - az) * smooth(0.35f + 0.65f * (ax * dx + ay * dy) * n) * THIN[b]
+                    val form = 1f - occlusion(i, j, at, b)
+                    val sky = AMBIENT[b] * (0.55f - 0.45f * ay)
+                    (sky + (wrap * wrap * KEY[b] * fall + (thin + rim[i] * EDGE[b] * fall) * fall) * power) * form + HAZE[b] * glow * power
                 }
-                value += (1f - value) * sun
-                if (b < 2) {
-                    // Two dark strands of stratus drift across the light.
-                    val x = i * cell
-                    val low = (v - 0.732f - 0.007f * sin(x * 0.0065f + strand)) / 0.015f
-                    val high = (v - 0.612f - 0.008f * sin(x * 0.0055f - strand)) / 0.015f
-                    value *= 1f - 0.56f * exp(-low * low) - 0.28f * exp(-high * high)
-                }
-                raw[at] = value * (0.25f + 0.75f * dock)
+                raw[at] = value * (0.10f + 0.90f * dock)
             }
         }
         soften()
     }
 
-    /** Billows standing in front of a cell shade it, which draws each puff's outline. */
-    private fun occlusion(i: Int, j: Int, at: Int): Float {
+    /** Puffs standing in front of a cell of the same bank shade it softly. */
+    private fun occlusion(i: Int, j: Int, at: Int, b: Int): Float {
         if (i < REACH || j < REACH || i >= cols - REACH || j >= rows - REACH) return 0f
-        val limit = 95f * unit
+        val limit = 1f / (120f * unit)
         val here = z[at]
         var sum = 0f
         for (n in 0 until 4) {
             val other = at + (if (n and 1 == 0) -REACH else REACH) + (if (n < 2) -REACH else REACH) * cols
-            if (bank[other] < 0) continue
-            sum += ((z[other] - here) / limit).coerceIn(0f, 1f)
+            if (bank[other].toInt() == b) sum += ((z[other] - here) * limit).coerceIn(0f, 1f)
         }
-        return (sum * 0.30f).coerceAtMost(0.8f)
+        return min(0.45f, sum * 0.30f)
     }
 
     /** A small tent filter: silhouettes turn to vapor instead of showing the buffer's cells. */
@@ -311,17 +306,19 @@ internal class GradientClouds {
         val key = (f.c0.toLong() * 31 + f.c1) * 31 + f.c2
         if (key == rampKey) return
         rampKey = key
-        val shadow = mix(f.c0, mix(f.c2, f.c1, 0.6f), 0.06f)
+        val shadow = mix(f.c0, Color.BLACK, 0.22f)
+        val plum = mix(f.c0, mix(f.c2, f.c1, 0.20f), 0.32f)
         // The paper between the dots keeps a dim copy of the clouds, so forms never vanish.
         paper.colorFilter = LightingColorFilter(0xFF666066.toInt(), mix(Color.BLACK, shadow, 0.6f) and 0xFFFFFF)
-        val rose = mix(f.c2, f.c1, 0.28f)
+        val rose = mix(f.c2, f.c1, 0.36f)
         val cream = mix(f.c1, Color.WHITE, 0.72f)
         for (i in ramp.indices) {
             val v = i / 255f
             ramp[i] = when {
-                v < 0.30f -> mix(shadow, rose, v / 0.30f)
-                v < 0.58f -> mix(rose, f.c1, (v - 0.30f) / 0.28f)
-                else -> mix(f.c1, cream, (v - 0.58f) / 0.42f)
+                v < 0.11f -> mix(shadow, plum, v / 0.11f)
+                v < 0.27f -> mix(plum, rose, (v - 0.11f) / 0.16f)
+                v < 0.46f -> mix(rose, f.c1, (v - 0.27f) / 0.19f)
+                else -> mix(f.c1, cream, ((v - 0.52f) / 0.48f).coerceAtLeast(0f))
             }
         }
     }
@@ -330,7 +327,7 @@ internal class GradientClouds {
 
     private fun print(canvas: Canvas, f: Frame) {
         // A 45 degree screen: rows half a diagonal apart, every other one shifted by half.
-        val pitch = 12f * (1f + 0.9f * f.composition)
+        val pitch = 9f * 2f.pow(1.2f * f.composition)
         val wide = pitch * 1.41421f
         val across = ceil(1000f / wide).toInt() + 3
         val down = ceil(f.h / (wide / 2f)).toInt() + 3
@@ -401,25 +398,29 @@ internal class GradientClouds {
 
     private companion object {
         const val PACE = 0.6f
-        const val BANKS = 4
+        const val BANKS = 3
         const val TIERS = 3
         const val CHILDREN = 7
-        const val GRAINS = 4
+        const val GRAINS = 3
         const val FAMILY = 1 + CHILDREN * (1 + GRAINS)
         /** How much a puff borrows the normal of its billow, so light wraps the whole form. */
-        const val FAMILY_NORMAL = 0.36f
+        const val FAMILY_NORMAL = 0.5f
         const val SIZES = 40
         /** Occlusion sample distance, in cells. */
         const val REACH = 3
         /** Distance between banks toward the viewer. */
         const val FLOOR = 300f
         // Per bank, far to near. FACING is how far the sun stands in front of the bank.
-        val FACING = floatArrayOf(300f, 190f, 110f, 0f)
-        val RADII = floatArrayOf(150f, 172f, 200f, 240f)
-        val SPEED = floatArrayOf(5f, 9f, 15f, 24f)
-        val PARALLAX = floatArrayOf(0.35f, 0.7f, 1.1f, 1.6f)
-        val KEY = floatArrayOf(0.60f, 0.80f, 0.92f, 1.0f)
-        val GLOW = floatArrayOf(0.55f, 0.75f, 0.8f, 0.9f)
-        val HAZE = floatArrayOf(0.12f, 0.07f, 0.02f, 0f)
+        val FACING = floatArrayOf(260f, 90f, -260f)
+        val RADII = floatArrayOf(150f, 185f, 205f)
+        val SPEED = floatArrayOf(5f, 9f, 16f)
+        val PARALLAX = floatArrayOf(0.35f, 0.8f, 1.5f)
+        /** Drop from tier to tier, in radii. The near bank stays level so no notch bares the sun. */
+        val TIER = floatArrayOf(1.25f, 1.1f, 0.30f)
+        val AMBIENT = floatArrayOf(0.085f, 0.075f, 0.075f)
+        val KEY = floatArrayOf(0.54f, 0.66f, 0.36f)
+        val THIN = floatArrayOf(0.10f, 0.42f, 0.16f)
+        val EDGE = floatArrayOf(0.12f, 0.40f, 1.0f)
+        val HAZE = floatArrayOf(0.30f, 0.14f, 0f)
     }
 }
