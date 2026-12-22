@@ -23,11 +23,11 @@ internal class OrbitFirstLight(private val orbit: OrbitKit) {
     private val air = Surface3(AIR_COLUMNS, LAYERS.size)
     private val hot = IntArray(LAYERS.size)
     private val cold = IntArray(LAYERS.size)
-    private val craft = Path()
+    private val craft = buildCraft()
     private var ember = 0
 
     fun draw(canvas: Canvas, f: Frame) {
-        val limb = f.h * 0.56f + f.shiftY(0.40f)
+        val limb = f.h * 0.553f + f.shiftY(0.40f)
         val shiftX = f.shiftX(0.40f)
         val earthX = CENTER + shiftX
         val earthY = limb + RADIUS
@@ -55,7 +55,7 @@ internal class OrbitFirstLight(private val orbit: OrbitKit) {
             k.glow(canvas, k.glowWhite, sunX, sunY, 300f, depth * 0.34f, (170 * light).toInt(), RenderKit.Mode.SCREEN)
             k.glow(canvas, k.glowWhite, sunX, sunY, depth * 1.7f, depth * 1.5f, (255 * light).toInt(), RenderKit.Mode.ADD)
         }
-        drawCraft(canvas, f, earthX, earthY, depth)
+        drawCraft(canvas, f, earthX, earthY, depth, sunX, sunY, light)
     }
 
     /** Dust, haze, a thin stratospheric line, then the clear blue: each shell has its own color. */
@@ -132,27 +132,49 @@ internal class OrbitFirstLight(private val orbit: OrbitKit) {
         k.reset(p)
     }
 
-    /** A small observatory crosses the glow as a silhouette. */
-    private fun drawCraft(canvas: Canvas, f: Frame, x: Float, y: Float, depth: Float) {
+    /** A small observatory crosses the glow as a silhouette, its sunward edges catching light. */
+    private fun drawCraft(canvas: Canvas, f: Frame, x: Float, y: Float, depth: Float, sunX: Float, sunY: Float, light: Float) {
         val pass = (0.33f + f.t * 0.010f * f.amount) % 1f
         val a = (LEFT + (RIGHT - LEFT) * pass) * RADIANS
-        val r = RADIUS + depth * 1.55f
-        val size = depth / 75f * 1.05f
-        craft.rewind()
-        craft.addRect(-11f, -4.5f, 8f, 4.5f, Path.Direction.CW)
-        craft.addRect(8f, -3f, 13f, 3f, Path.Direction.CW)
-        craft.addRect(-1.2f, -11f, 1.2f, 11f, Path.Direction.CW)
-        for (side in -1..1 step 2) for (panel in 0..1) {
-            val near = side * (8.5f + panel * 11f); val far = side * (18.5f + panel * 11f)
-            craft.addRect(-5f, minOf(near, far), 5f, maxOf(near, far), Path.Direction.CW)
-        }
-        craft.addCircle(-14f, 0f, 3.6f, Path.Direction.CW)
-        canvas.withTranslation(x + r * cos(a), y + r * sin(a)) {
-            rotate(a / RADIANS + 90f + 24f)
-            scale(size, size * 0.82f)
-            k.fill.color = mix(f.c0, Color.BLACK, 0.4f)
+        val r = RADIUS + depth * 1.75f
+        val cx = x + r * cos(a); val cy = y + r * sin(a)
+        val tilt = a / RADIANS + 90f - 17f
+        // The sun's side of the craft, in its own turned frame.
+        val side = if ((sunX - cx) * cos(tilt * RADIANS) + (sunY - cy) * sin(tilt * RADIANS) >= 0f) 1f else -1f
+        val p = k.stroke
+        canvas.withTranslation(cx, cy) {
+            rotate(tilt)
+            val size = depth / 75f
+            scale(size, size)
+            k.fill.color = mix(mix(f.c0, f.c1, 0.10f), Color.BLACK, 0.35f)
             drawPath(craft, k.fill)
+            p.color = mix(f.c1, Color.WHITE, 0.25f)
+            p.alpha = (105 * light).toInt()
+            p.strokeWidth = 0.7f
+            for (wing in WINGS) for (rib in 1..3) {
+                val at = wing + rib * 6.5f
+                drawLine(at + 1.4f, -5.2f, at - 1.4f, 5.2f, p)
+            }
+            p.color = mix(f.c2, Color.WHITE, 0.55f)
+            p.alpha = (235 * light).toInt()
+            p.strokeWidth = 1.1f
+            drawLine(side * 5f, -8.5f, side * 5f, 9f, p)
+            drawLine(-34f + 1.4f, 5.6f, -8.5f, 5.6f, p)
+            drawLine(8.5f, 5.6f, 34f - 1.4f, 5.6f, p)
+            k.reset(p)
         }
+    }
+
+    /** A telescope tube with a flared hood, two slanted solar wings on booms and a dish below. */
+    private fun buildCraft() = Path().apply {
+        addRect(-5f, -9f, 5f, 9.5f, Path.Direction.CW)
+        moveTo(-5f, -9f); lineTo(-7f, -14.5f); lineTo(4f, -16.5f); lineTo(5f, -9f); close()
+        addRect(-9f, -0.8f, 9f, 0.8f, Path.Direction.CW)
+        for (left in WINGS) {
+            moveTo(left + 1.4f, -5.6f); lineTo(left + 27.4f, -5.6f); lineTo(left + 24.6f, 5.6f); lineTo(left - 1.4f, 5.6f); close()
+        }
+        addRect(-0.6f, 9f, 0.6f, 13f, Path.Direction.CW)
+        addOval(-3.8f, 11.6f, 3.8f, 14.6f, Path.Direction.CW)
     }
 
     fun release() = globe.release()
@@ -165,6 +187,8 @@ internal class OrbitFirstLight(private val orbit: OrbitKit) {
         const val LEFT = -138f
         const val RIGHT = -58f
         const val AIR_COLUMNS = 81
+        /** Left edges of the craft's two wings. */
+        val WINGS = floatArrayOf(-34f, 8f)
         const val STRATA = 34
         /** Shell heights in multiples of the local depth, then color and strength toward and away from the sun. */
         val LAYERS = floatArrayOf(-0.62f, -0.34f, -0.12f, 0.02f, 0.14f, 0.25f, 0.31f, 0.36f, 0.46f, 0.62f, 0.86f, 1.10f, 1.45f, 1.95f, 2.7f, 3.9f)

@@ -118,7 +118,7 @@ internal class OrbitGlobe {
             val night = smooth((0.05f - lit) * 7f)
             // Moonlight keeps a trace of form on the dark side.
             val glow = data.read(data.glow, pu, pv) * night * (1f - 0.7f * density) * (0.4f - 0.6f * z)
-            val trace = 0.075f * density * (0.4f - 0.6f * z)
+            val trace = 0.05f * density * (0.4f - 0.6f * z)
             for (i in 0..2) tone[i] = moon[i] * trace + lamp[i] * glow * 0.55f
             if (lit > -0.14f) {
                 val behind = 0.42f + (data.read(data.clouds, pu - 2.6f, pv + towardV) - 0.42f) * clear
@@ -127,13 +127,14 @@ internal class OrbitGlobe {
                 val day = smooth((lit + 0.02f) * 3.4f)
                 // Grazing light turns red through the thick air at the terminator.
                 val low = exp(-(lit - 0.03f) * (lit - 0.03f) * 95f)
-                val relief = (0.62f + (density - behind) * 2.5f * clear).coerceIn(0.12f, 1.7f)
+                val relief = (0.62f + (density - behind) * 1.3f * clear).coerceIn(0.25f, 1.25f)
                 val coast = smooth((ground - 0.52f) * 14f)
                 val under = (1f - 0.62f * shadow) * day
-                val thick = density * density * (3f - 2f * density)
+                // Only the tallest cloud still catches light past the terminator.
+                val thick = density * smooth((lit + 0.12f) * 6f)
                 for (i in 0..2) {
                     val base = (ocean[i] + (land[i] - ocean[i]) * coast) * under
-                    val top = (cloud[i] * day * 0.80f + dusk[i] * low * 0.95f) * relief
+                    val top = (cloud[i] * day * 0.60f + dusk[i] * low * 0.66f) * relief
                     tone[i] += base + (top - base) * thick + dusk[i] * low * 0.13f
                 }
             }
@@ -210,27 +211,23 @@ internal class OrbitGlobe {
             settle()
         }
 
-        /** Cloud cover sheared into streets and wound up around a few storms. */
+        /** Thin streets of cloud that run along the limb, bent gently around a few lows. */
         private fun sky(noise: SpaceNoise, x0: Float, y0: Float): Float {
             var x = x0; var y = y0
-            var eye = 0f
             for (i in 0 until STORMS) {
                 val dx = x - (1.4f + i * 2.1f); val dy = y - (0.9f + 2.9f * fraction(i * 71 + 9))
                 val d = dx * dx + dy * dy
                 if (d > 2f) continue
-                val reach = exp(-d * 3.4f)
-                val twist = 3.4f * reach * if (i % 2 == 0) 1f else -1f
+                val twist = 0.85f * exp(-d * 2.2f) * if (i % 2 == 0) 1f else -1f
                 val c = cos(twist); val s = sin(twist)
                 x += dx * c - dy * s - dx; y += dx * s + dy * c - dy
-                eye += reach
             }
-            val bendX = noise.fractal(x * 1.1f + 40f, y * 1.3f + 9f) - 0.5f
-            val bendY = noise.fractal(x * 1.2f - 11f, y * 1.2f + 27f) - 0.5f
-            // Turn the lattice so its grid never lines up with the horizon.
-            val px = x * 0.83f - y * 0.56f + bendX * 1.15f; val py = x * 0.56f + y * 0.83f + bendY * 1.15f
-            val body = noise.fractal(px * 2.3f, py * 2.9f)
-            val cells = noise.fractal(px * 9.7f + bendY * 2f, py * 11.3f + 31f)
-            return smooth((body * 0.60f + cells * 0.40f + eye * 0.05f - 0.43f) * 4.2f)
+            val bendX = noise.fractal(x * 0.9f + 40f, y * 0.8f + 9f) - 0.5f
+            val px = x * 0.97f - y * 0.24f + bendX * 0.8f; val py = x * 0.24f + y * 0.97f
+            val field = noise.fractal(px * 1.4f + 3f, py * 1.0f)
+            val streaks = noise.fractal(px * 5.6f, py * 1.5f + 20f)
+            val cells = noise.fractal(px * 13.7f + bendX * 3f, py * 8.3f + 31f)
+            return smooth((field * 0.40f + streaks * 0.36f + cells * 0.24f - 0.455f) * 4.6f)
         }
 
         /** Towns on dry land, strung together by roads. */
@@ -298,11 +295,11 @@ internal class OrbitGlobe {
         const val BLACK = -0x1000000
         const val TURN = (PI * 2).toFloat()
         const val WIDTH = 1024
-        const val HEIGHT = 268
+        const val HEIGHT = 288
         /** Map texels per noise unit. */
         const val UNIT = 64f
         /** Half of the latitude range the maps cover, in radians. */
-        const val LATITUDE = 0.82f
+        const val LATITUDE = 0.88f
         const val STORMS = 7
         const val CITY_DOTS = 18000
         const val LAMP_SIZES = 4
