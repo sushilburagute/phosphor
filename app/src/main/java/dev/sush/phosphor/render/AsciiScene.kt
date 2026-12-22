@@ -2,13 +2,13 @@ package dev.sush.phosphor.render
 
 import android.graphics.Canvas
 import android.graphics.Color
-import androidx.core.graphics.withTranslation
+import android.graphics.Paint
+import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.hash
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.floor
@@ -17,15 +17,35 @@ import kotlin.math.sqrt
 
 /**
  * Light rendered as characters. Glyph density stands in for brightness, the way ASCII art maps
- * tone to ink: " .:-=+*#%@". Signal bloom is a diagonal beam resolved into a glyph lattice with
- * a white core, chromatic edges and motion-blur streaks; Afterimage ([AsciiAfterimage]) is a
- * phosphor terminal. Glyphs come from a cached atlas ([AsciiGlyphs]).
+ * tone to ink: " .:-=+*#%@". Signal bloom is a beam that comes out of the distance: streaks at
+ * several focus distances and three sheets of characters share one vanishing point. Echo trace
+ * ([AsciiAfterimage]) is a landscape of recorded traces. Both queue characters in [AsciiGlyphs].
  */
 internal class AsciiScene(private val k: RenderKit) {
     private val glyphs = AsciiGlyphs()
     private val afterimage = AsciiAfterimage(k, glyphs)
-    private val streaks = Array(STREAK_BUCKETS) { FloatArray(STREAKS * 4) }
-    private val streakCounts = IntArray(STREAK_BUCKETS)
+    private val light = Paint()
+
+    // Streaks are strips of ACROSS x ALONG vertices that fade out on every side.
+    private val verts = FloatArray(STRIPS * ACROSS * ALONG * 2)
+    private val colors = IntArray(STRIPS * ACROSS * ALONG)
+    private val indices = ShortArray(STRIPS * (ACROSS - 1) * (ALONG - 1) * 6)
+    private var strips = 0
+
+    // The beam in artwork units. A point s = 1 is near the viewer and s = 0 is the vanishing point.
+    private var farX = 0f; private var farY = 0f
+    private var nearX = 0f; private var nearY = 0f
+    private var sideX = 0f; private var sideY = 0f
+
+    init {
+        var n = 0
+        for (strip in 0 until STRIPS) for (j in 0 until ALONG - 1) for (i in 0 until ACROSS - 1) {
+            val a = strip * ACROSS * ALONG + j * ACROSS + i
+            val b = a + ACROSS
+            indices[n++] = a.toShort(); indices[n++] = (a + 1).toShort(); indices[n++] = (b + 1).toShort()
+            indices[n++] = a.toShort(); indices[n++] = (b + 1).toShort(); indices[n++] = b.toShort()
+        }
+    }
 
     fun draw(canvas: Canvas, f: Frame, terminal: Boolean) {
         glyphs.ensure()
@@ -34,166 +54,161 @@ internal class AsciiScene(private val k: RenderKit) {
 
     private fun signal(canvas: Canvas, f: Frame) {
         val h = f.h
-        val t = f.t * 0.4f
+        val t = f.t * (0.35f + 0.3f * f.amount)
         val reveal = smooth(f.reveal)
-        val mode = k.modeFor(f)
-        // The beam runs from the lower left to the upper right; across > 0 is its lower-right side.
-        val len = sqrt(1000f * 1000f + (h * 0.6f) * (h * 0.6f))
-        val dx = 1000f / len
-        val dy = -h * 0.6f / len
-        val nx = -dy
-        val ny = dx
-        val ax = 500f + f.shiftX(0.6f)
-        val ay = h * (0.5f - f.composition * 0.32f) + f.shiftY(0.6f)
+        val slide = -f.composition * 0.34f * h
+        farX = 985f + 40f * f.variation(7) + f.shiftX(0.2f)
+        farY = h * 0.235f + slide * 0.35f + f.shiftY(0.2f)
+        nearX = 95f + 160f * f.variation(19) + f.shiftX(1.5f)
+        nearY = h * 0.76f + slide + f.shiftY(1.5f)
+        val dx = farX - nearX; val dy = farY - nearY
+        val length = sqrt(dx * dx + dy * dy)
+        // Across the beam, positive toward the lower right.
+        sideX = -dy / length; sideY = dx / length
 
-        // Body glow and motion-blur streaks, drawn in the beam's own frame (x along, y across).
-        canvas.withTranslation(ax, ay) {
-            rotate(Math.toDegrees(atan2(dy, dx).toDouble()).toFloat())
-            k.glow(canvas, k.glowA, 0f, -80f, 1100f, 190f, if (f.night) 60 else 40, mode)
-            k.glow(canvas, k.glowB, 40f, 90f, 1000f, 150f, if (f.night) 56 else 36, mode)
-            if (f.night) k.glow(canvas, k.glowWhite, 0f, 0f, 760f, 52f, (54 * reveal).toInt(), RenderKit.Mode.SCREEN)
-            streaks(canvas, f, t, reveal)
+        k.glow(canvas, k.glowB, nearX + 190f, nearY + h * 0.05f, 520f, h * 0.2f, (46 * reveal).toInt(), RenderKit.Mode.SCREEN)
+        k.glow(canvas, k.glowA, nearX + 180f, nearY - h * 0.17f, 620f, h * 0.21f, (50 * reveal).toInt(), RenderKit.Mode.SCREEN)
+        streaks(canvas, f, t, reveal)
+        k.additive(glyphs.paint, true)
+        sheet(canvas, f, t, reveal, 1, -190f, -0.22f, 0.9f)
+        sheet(canvas, f, t, reveal, 2, 190f, 0.24f, 0.9f)
+        sheet(canvas, f, t, reveal, 0, 0f, 0f, 1f)
+        glyphs.flush(canvas)
+        k.reset(glyphs.paint)
+        // The far end of the beam blooms where the streaks gather.
+        val x = farX - dx * 0.1f; val y = farY - dy * 0.1f
+        k.glow(canvas, k.glowA, x, y, 170f, 150f, (74 * reveal).toInt(), RenderKit.Mode.SCREEN)
+        k.glow(canvas, k.glowWhite, x, y, 40f, 46f, (120 * reveal).toInt(), RenderKit.Mode.SCREEN)
+    }
+
+    /** Blue on the upper side, a white core, a warm sliver and then red below, like a prism edge. */
+    private fun tint(f: Frame, v: Float): Int {
+        val u = v / 150f
+        return when {
+            u > 0.75f -> mix(WARM, f.c2, (u - 0.75f) / 0.35f)
+            u > 0.3f -> mix(Color.WHITE, WARM, (u - 0.3f) / 0.45f)
+            u > -0.3f -> Color.WHITE
+            else -> mix(Color.WHITE, f.c1, (-u - 0.3f) / 0.55f)
         }
+    }
 
-        // The unlit screen: a faint lattice of glyphs everywhere.
-        glyphs.lattice(canvas, 0f, 0f, 1000f, h, CELL_W, CELL_H, f.shiftX(0.3f), f.shiftY(0.3f),
-            if (f.night) RenderKit.alpha(f.c1, 16) else RenderKit.alpha(f.c1, 26), if (f.night) RenderKit.Mode.ADD else RenderKit.Mode.INK, k)
-
-        // A decode front runs up the beam every few seconds; glyphs behind it are still scrambling.
-        val front = (t * 320f) % 3000f - 1500f
-        val scrambleClock = floor(t * 14f).toInt()
-
-        val p = glyphs.paint
-        k.blend(p, if (f.night) RenderKit.Mode.ADD else RenderKit.Mode.INK)
-        val cols = (1000f / CELL_W).toInt()
-        val rows = (h / CELL_H).toInt() + 1
-        for (row in 0 until rows) {
-            val y = (row + 0.5f) * CELL_H
-            val ry = y - ay
-            val centerX = ax - ry * ny / nx
-            val halfWidth = 380f / nx
-            val first = ceil((centerX - halfWidth) / CELL_W - 0.5f).toInt().coerceAtLeast(0)
-            val last = floor((centerX + halfWidth) / CELL_W - 0.5f).toInt().coerceAtMost(cols - 1)
-            // At night, glyph rows that sit where launcher labels go burn a little dimmer.
-            val quiet = if (f.night && inLabelRow(y / h)) 0.7f else 1f
-            for (col in first..last) {
-                val x = (col + 0.5f) * CELL_W
-                val rx = x - ax
-                val along = rx * dx + ry * dy
-                val across = rx * nx + ry * ny
-
-                val env = exp(-(across / 150f).let { it * it }) +
-                    0.38f * exp(-((across - 190f) / 46f).let { it * it }) +
-                    0.32f * exp(-((across + 205f) / 58f).let { it * it })
-                val flow = 0.6f + 0.4f * sin(along * 0.011f - t * 2f + sin(across * 0.025f + t * 0.3f) * 1.4f)
-                val cell = row * 977 + col
-                val twinkle = fraction(cell + floor(t * 2.5f + fraction(cell) * 5f).toInt() * 131)
-                var lum = env * flow * (0.72f + 0.28f * twinkle) * (0.95f + 0.4f * f.amount)
-                val behind = front - along
-                val scramble = if (behind in 0f..170f) (1f - behind / 170f) * env.coerceAtMost(1f) else 0f
-                lum += scramble * 0.3f
-
-                // Reveal decodes from noise into the picture.
-                val order = fraction(cell * 7 + 3)
-                if (reveal < 1f && order > reveal * 1.2f) continue
-                if (lum < 0.07f) continue
-                lum = lum.coerceAtMost(1f) * quiet
-
-                val noisy = scramble > 0.35f || (reveal < 1f && order > reveal * 1.2f - 0.2f)
-                val index = if (noisy) AsciiGlyphs.NOISE + hash(cell + scrambleClock * 7919) % AsciiGlyphs.NOISE_COUNT
-                    else (lum * 8.99f + (fraction(cell) - 0.5f) * 0.9f).toInt().coerceIn(0, AsciiGlyphs.RAMP - 1)
-                val chroma = (across / 170f).coerceIn(-1.4f, 1.4f)
-                if (f.night) {
-                    p.color = nightColor(f, chroma)
-                    p.alpha = (255f * lum).toInt()
-                    glyphs.draw(canvas, index, x, y, CELL_W, CELL_H)
-                    if (lum > 0.5f) {
-                        // The moving decode front splits the two chromatic ghosts.
-                        val g = 7f + scramble * 13f
-                        p.color = f.c2; p.alpha = (90f * lum).toInt()
-                        glyphs.draw(canvas, index, x + dx * g, y + dy * g, CELL_W, CELL_H)
-                        p.color = f.c1; p.alpha = (90f * lum).toInt()
-                        glyphs.draw(canvas, index, x - dx * g, y - dy * g, CELL_W, CELL_H)
-                    }
-                } else {
-                    // Riso: blue carries the cool side and the core, red the warm side, slightly off register.
-                    val blue = (1f - (chroma - 0.2f).coerceIn(0f, 1f))
-                    val red = ((chroma + 0.3f) / 0.9f).coerceIn(0f, 1f)
-                    if (blue > 0.05f) {
-                        p.color = f.c1; p.alpha = (215f * lum * blue).toInt()
-                        glyphs.draw(canvas, index, x, y, CELL_W, CELL_H)
-                    }
-                    if (red > 0.05f) {
-                        p.color = f.c2; p.alpha = (200f * lum * red).toInt()
-                        glyphs.draw(canvas, index, x + 2.6f, y - 1.6f, CELL_W, CELL_H)
-                    }
-                }
+    private fun streaks(canvas: Canvas, f: Frame, t: Float, reveal: Float) {
+        strips = 0
+        // The body of the beam: broad, out of focus, and steady.
+        strip(-150f, 160f, 0.03f, 1.75f, f.c1, 0.42f * reveal)
+        strip(155f, 130f, 0.03f, 1.75f, f.c2, 0.46f * reveal)
+        strip(66f, 60f, 0.02f, 1.75f, WARM, 0.26f * reveal)
+        strip(2f, 78f, 0.01f, 1.7f, Color.WHITE, 0.42f * reveal)
+        strip(2f, 46f, 0f, 0.42f, Color.WHITE, 0.85f * reveal)
+        val n = (STRIPS - 5) * (0.45f + 0.55f * f.detail)
+        for (i in 0 until n.toInt()) {
+            val r = fraction(i * 7 + 1 + f.seed) * 2f - 1f
+            val wide = i % 4 == 0
+            val v = if (wide) r * 760f else r * abs(r) * 330f
+            // Each streak rushes out of the distance; s grows faster as it nears the viewer.
+            val clock = t * (0.10f + 0.12f * fraction(i * 7 + 3)) + fraction(i * 7 + 4)
+            val u = clock - floor(clock)
+            val z = 7f * (1f - u) - 0.45f
+            val span = 0.7f + 3f * fraction(i * 7 + 2)
+            val s0 = 1f / (1f + z + span); val s1 = 1f / (1f + z)
+            // Sharp in the middle distance, soft up close.
+            val blur = abs(s1 - 0.5f)
+            val width = (2.6f + 4.5f * fraction(i * 7 + 5)) * (1f + 5.5f * blur * blur * (if (wide) 2.6f else 1f))
+            val level = (if (wide) 0.42f else 0.95f) * smooth(u * 5f) * smooth((1f - u) * 4f) / (1f + 1.4f * blur)
+            val color = if (wide) (if (v < 0f) f.c1 else f.c2) else tint(f, v)
+            strip(v, width, s0, s1, color, level * reveal)
+        }
+        k.additive(light, true)
+        val vertices = strips * ACROSS * ALONG
+        if (canvas.supportsVertices()) {
+            canvas.drawVertices(Canvas.VertexMode.TRIANGLES, vertices * 2, verts, 0, null, 0, colors, 0, indices, 0,
+                strips * (ACROSS - 1) * (ALONG - 1) * 6, light)
+        } else {
+            for (i in 0 until strips) {
+                val a = i * ACROSS * ALONG + ACROSS / 2
+                val b = a + ACROSS * (ALONG - 1)
+                light.color = colors[a + ACROSS * (ALONG - 2)]
+                light.strokeWidth = abs(verts[(b + 1) * 2] - verts[(b - 1) * 2]).coerceIn(1f, 60f)
+                canvas.drawLine(verts[a * 2], verts[a * 2 + 1], verts[b * 2], verts[b * 2 + 1], light)
             }
         }
-        k.reset(p)
-        p.isFilterBitmap = true
+        k.reset(light)
     }
 
-    private fun inLabelRow(v: Float): Boolean {
-        val r = (v - 0.355f) / 0.12f
-        val i = floor(r).toInt()
-        return i in 0..3 && r - i < 0.27f
-    }
-
-    /** White core, cyan to one side, a warm sliver then red to the other, like the reference beam. */
-    private fun nightColor(f: Frame, chroma: Float): Int = when {
-        chroma > 0.6f -> mix(WARM, f.c2, (chroma - 0.6f) / 0.5f)
-        chroma > 0.25f -> mix(Color.WHITE, WARM, (chroma - 0.25f) / 0.35f)
-        chroma > -0.25f -> Color.WHITE
-        else -> mix(Color.WHITE, f.c1, (-chroma - 0.25f) / 0.6f)
-    }
-
-    /** Long hairlines parallel to the beam, flowing along it, colored by side. */
-    private fun streaks(canvas: Canvas, f: Frame, t: Float, reveal: Float) {
-        streakCounts.fill(0)
-        val n = (STREAKS * (0.4f + 0.6f * f.detail)).toInt()
-        for (i in 0 until n) {
-            val far = i % 3 == 0
-            val r = fraction(i * 7 + 1) - 0.5f
-            val off = if (far) r * 2200f else r * abs(r) * 1300f
-            val length = 140f + fraction(i * 7 + 2) * 700f
-            val travel = ((t * (70f + fraction(i * 7 + 3) * 160f) + fraction(i * 7 + 4) * 2600f) % 2600f) - 1300f
-            val tint = if (far) 0 else if (abs(off) < 50f) 2 else if (off < 0f) 0 else 1
-            val strength = if (far) 0 else if (abs(off) < 180f) 2 else 1
-            val b = tint * 3 + strength
-            val o = streakCounts[b]
-            if (o + 4 > streaks[b].size) continue
-            streaks[b][o] = travel; streaks[b][o + 1] = off
-            streaks[b][o + 2] = travel + length; streaks[b][o + 3] = off
-            streakCounts[b] = o + 4
+    /** A soft-edged blade of light at offset [v] from the axis, tapering toward the vanishing point. */
+    private fun strip(v: Float, width: Float, s0: Float, s1: Float, color: Int, level: Float) {
+        if (strips == STRIPS) return
+        var at = strips++ * ACROSS * ALONG
+        for (j in 0 until ALONG) {
+            val s = s0 + (s1 - s0) * STATIONS[j]
+            val x = farX + (nearX - farX) * s; val y = farY + (nearY - farY) * s
+            for (i in 0 until ACROSS) {
+                val o = (v + (i - ACROSS / 2) * width * 0.5f) * s
+                verts[at * 2] = x + sideX * o; verts[at * 2 + 1] = y + sideY * o
+                colors[at++] = alpha(color, (255f * level * ENDS[j] * PROFILE[i]).toInt())
+            }
         }
-        val s = k.stroke
-        k.additive(s, f.night)
-        for (b in 0 until STREAK_BUCKETS) {
-            if (streakCounts[b] == 0) continue
-            val tint = b / 3
-            val strength = b % 3
-            s.color = when (tint) { 0 -> f.c1; 1 -> f.c2; else -> if (f.night) Color.WHITE else f.c1 }
-            s.strokeWidth = 1.2f + strength * 0.6f
-            s.alpha = ((if (f.night) 34 + strength * 40 else 30 + strength * 30) * reveal).toInt()
-            canvas.drawLines(streaks[b], 0, streakCounts[b], s)
-            // A soft companion stroke gives each streak a little motion blur.
-            s.strokeWidth = 6f + strength * 3f
-            s.alpha /= 5
-            canvas.drawLines(streaks[b], 0, streakCounts[b], s)
-        }
-        k.reset(s)
     }
 
-    fun release() {
-        glyphs.release()
+    /**
+     * One sheet of characters lying along the beam. Sheets differ in distance from the axis and in
+     * parallax. Characters travel toward the viewer and take their color from the light under them.
+     */
+    private fun sheet(canvas: Canvas, f: Frame, t: Float, reveal: Float, id: Int, offset: Float, lift: Float, strength: Float) {
+        val scroll = t * (0.9f + 0.35f * id)
+        val first = ceil(-0.42f / ROW + scroll).toInt()
+        val slipX = f.shiftX(lift * 5f); val slipY = lift * f.h * 0.16f + f.shiftY(lift * 5f)
+        val clock = floor(t * 9f).toInt()
+        val front = (t * 0.22f + 0.3f * id).let { it - floor(it) } * 6f - 0.5f
+        val h = f.h
+        for (j in first until first + ROWS) {
+            val z0 = (j - scroll) * ROW; val z1 = z0 + ROW * 0.92f
+            val s0 = 1f / (1f + z0); val s1 = 1f / (1f + z1)
+            if (s1 < 0.17f) break
+            val x0 = farX + (nearX - farX + slipX) * s0; val y0 = farY + (nearY - farY + slipY) * s0
+            val x1 = farX + (nearX - farX + slipX) * s1; val y1 = farY + (nearY - farY + slipY) * s1
+            val fade = smooth((s1 - 0.17f) / 0.14f) * smooth((1.75f - s0) / 0.4f)
+            val near = 1f - abs(z0 - front) / 0.5f
+            for (i in -LANES..LANES) {
+                val v = (i - 0.5f) * LANE
+                val w = v + LANE * 0.92f
+                val x = x0 + sideX * v * s0; val y = y0 + sideY * v * s0
+                if (x < -60f || x > 1040f || y < -60f || y > h + 60f) continue
+                val cell = j * 131 + i * 977 + id * 7919
+                val mid = v + offset
+                val env = if (id == 0) exp(-(mid / 135f) * (mid / 135f)) + 0.13f else 0.75f * exp(-(v / 120f) * (v / 120f))
+                val flow = 0.62f + 0.38f * sin(z0 * 5f + t * 3.2f + sin(v * 0.021f + id) * 1.6f)
+                val scramble = if (near > 0f) near * env.coerceAtMost(1f) else 0f
+                val random = fraction(cell)
+                if (id != 0 && random < 0.45f) continue
+                if (reveal < 1f && fraction(cell * 7 + 3) > reveal * 1.2f) continue
+                val lum = ((env * flow * (0.66f + 0.34f * random) + scramble * 0.35f) * fade * strength).coerceAtMost(1f)
+                if (lum < 0.055f) continue
+                val index = if (scramble > 0.4f) AsciiGlyphs.NOISE + hash(cell + clock * 7919) % AsciiGlyphs.NOISE_COUNT
+                    else (lum * 8.6f + (random - 0.5f)).toInt().coerceIn(0, AsciiGlyphs.RAMP - 1)
+                val color = mix(tint(f, mid), Color.WHITE, scramble * 0.5f)
+                // The glyph stands across the beam: its top points toward the vanishing point.
+                glyphs.add(canvas, index,
+                    x1 + sideX * v * s1, y1 + sideY * v * s1, x1 + sideX * w * s1, y1 + sideY * w * s1,
+                    x0 + sideX * w * s0, y0 + sideY * w * s0, x, y,
+                    alpha(color, (245f * lum).toInt()))
+            }
+        }
     }
+
+    fun release() = glyphs.release()
 
     private companion object {
-        const val CELL_W = 18f
-        const val CELL_H = 22f
-        const val STREAKS = 220
-        const val STREAK_BUCKETS = 9
-        val WARM = Color.rgb(255, 214, 140)
+        const val STRIPS = 150
+        const val ACROSS = 5
+        const val ALONG = 5
+        val PROFILE = floatArrayOf(0f, 0.42f, 1f, 0.42f, 0f)
+        val STATIONS = floatArrayOf(0f, 0.22f, 0.55f, 0.88f, 1f)
+        val ENDS = floatArrayOf(0f, 0.3f, 0.75f, 1f, 0f)
+        const val ROW = 0.062f
+        const val ROWS = 90
+        const val LANE = 27f
+        const val LANES = 13
+        val WARM = Color.rgb(255, 206, 130)
     }
 }
