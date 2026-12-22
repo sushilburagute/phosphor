@@ -32,7 +32,7 @@ def feature_graphic():
 
 def screenshots():
     picks = [
-        ("orbit-exposure-night", PREVIEWS), ("abstract-ribbon-night", PREVIEWS),
+        ("orbit-exposure-night", PREVIEWS), ("orbit-event-horizon-night", PREVIEWS),
         ("orbit-threshold-night", PREVIEWS), ("aurora-veil-night", PREVIEWS),
         ("glass-prism-night", PREVIEWS), ("ascii-signal-night", PREVIEWS),
         ("gallery-night", SCREENS), ("gallery-light", SCREENS), ("editor-home-night", SCREENS),

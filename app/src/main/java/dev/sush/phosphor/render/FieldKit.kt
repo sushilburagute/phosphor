@@ -30,6 +30,3 @@ internal class Halftone {
 
     fun release() { tile?.recycle(); tile = null; shader = null }
 }
-
-/** Soft light at night, overprinted ink by day. */
-internal fun RenderKit.modeFor(f: Frame) = if (f.night) RenderKit.Mode.SCREEN else RenderKit.Mode.INK

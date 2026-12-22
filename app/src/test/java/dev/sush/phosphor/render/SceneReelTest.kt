@@ -14,7 +14,7 @@ import java.io.File
 class SceneReelTest {
     @Test fun sceneReel() {
         org.junit.Assume.assumeTrue(System.getenv("PHOSPHOR_REEL") == "1")
-        val scenes = listOf("orbit-starfall","orbit-exposure","orbit-threshold","aurora-solstice","texture-basalt")
+        val scenes = listOf("orbit-event-horizon","orbit-skyline","orbit-ringfall","orbit-starfall","texture-basalt")
         val engines = scenes.map { WallpaperRenderer().apply { forcedDetail = .85f } }
         val settings = scenes.map { WallpaperSettings(presetId = it) }
         val dir = File("build/reports/reel").apply { mkdirs() }

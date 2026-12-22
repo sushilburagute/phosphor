@@ -1,6 +1,6 @@
 # Phosphor
 
-Choose from 21 animated wallpapers for Android, or add motion to your own photo. Shape the light, tune the motion and schedule saved looks throughout the day.
+Choose from 23 animated wallpapers for Android, or add motion to your own photo. Shape the light, tune the motion and schedule saved looks throughout the day.
 
 <p align="center"><img src="docs/screenshots/scenes.webp" width="720" alt="Animated preview of Phosphor wallpapers"></p>
 

@@ -146,12 +146,12 @@ object WallpaperCatalog {
             listOf(0xFF010309.toInt(), 0xFF5F9CF5.toInt(), 0xFFFF4526.toInt()),
         ),
         WallpaperPreset(
-            "aurora-veil", "Curtain width", "Northern veil", "Jade curtains fold above a fjord. Steep rock faces catch their light and reflect in the water.",
+            "aurora-veil", "Curtain width", "Northern veil", "Folded curtains of aurora hang over a fjord. Their light moves across the snow and reflects in the water.",
             WallpaperKind.AURORA,
             listOf(0xFF031218.toInt(), 0xFF80E6D4.toInt(), 0xFF249AAA.toInt()),
         ),
         WallpaperPreset(
-            "aurora-solstice", "Ray spread", "Solstice", "A low sun picks out the ledges of terraced ridges beneath a fan of rose and amber light.",
+            "aurora-solstice", "Ray spread", "Solstice", "A low sun sends shafts of light past terraced ridges and long shadows across the plain.",
             WallpaperKind.AURORA,
             listOf(0xFF0D0820.toInt(), 0xFFE74A94.toInt(), 0xFFFF9C43.toInt()),
         ),
@@ -205,7 +205,7 @@ object WallpaperCatalog {
         ),
         WallpaperPreset(
             "abstract-bloom", "Bell size", "Bioluminescence",
-            "Jellies pulse in the dark, trailing threads of blue and violet light.",
+            "Translucent jellies pulse at different depths, trailing threads of blue and violet light.",
             WallpaperKind.ABSTRACT, listOf(0xFF01061A.toInt(), 0xFF38E7FF.toInt(), 0xFFB16AFF.toInt()),
         ),
         WallpaperPreset(

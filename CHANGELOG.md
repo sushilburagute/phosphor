@@ -4,6 +4,8 @@
 
 ### Added
 
+- Add Event horizon, an eclipse over a sea of clouds, and Ringlight city, a ring of light above a night bay.
+- Shade the area behind home screen widgets and preview sample dark-mode widgets in the editor.
 - Browse full-screen, compare scenes, recover editor drafts and organize saved looks in folders.
 - Share looks and backups, preview rotation, recover deleted looks and clean up unused photos.
 - Mix light, dust and linen layers, try system colors and experiment with photo depth or shaders.
@@ -11,6 +13,8 @@
 
 ### Changed
 
+- Rebuild every wallpaper with real 3D geometry, light, shadow and depth of field. Existing looks keep their settings and show the new artwork.
+- Keep white widget text readable across the middle of every built-in wallpaper, and space scenes darker on OLED screens.
 - Refine Starfall, Long exposure, Threshold, Solstice and Basalt with individual depth controls.
 - Separate development installs and verify the production certificate before release.
 

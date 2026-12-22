@@ -30,7 +30,7 @@ internal class Underwater(private val k: RenderKit) {
         Place(0.83f, 0.265f, 88f, -0.38f, -0.35f, 0.26f, 0.62f, 0.42f, true),
         Place(0.93f, 0.560f, 56f, -0.25f, 0.42f, 0.33f, 0.35f, 0.60f, false),
         Place(0.185f, 0.640f, 132f, -0.30f, 0.34f, 0.24f, 0.45f, 0.14f, true),
-        Place(0.535f, 0.455f, 250f, 0.30f, 0.30f, 0.19f, 0.12f, 0f, false),
+        Place(0.535f, 0.448f, 256f, 0.30f, 0.30f, 0.19f, 0.12f, 0f, false),
         Place(1.02f, 0.790f, 330f, -0.55f, -0.30f, 0.16f, 0.80f, 0f, true),
     )
     private val poses = Array(places.size) { JellyPose() }

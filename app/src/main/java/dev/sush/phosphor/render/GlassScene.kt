@@ -85,7 +85,7 @@ internal class GlassScene(private val k: RenderKit) {
         // At rest this slope crosses each launcher row in the gap between two icons.
         ax = -150f + slide; ay = h * (0.298f - lean) + lift
         bx = 840f + slide; by = h * (0.788f + lean * 0.3f) + lift
-        barRadius = 38f * unit
+        barRadius = 35f * unit
         val far0 = light[0]; val far1 = light[1]; val far2 = light[2]
         val dx = bx - ax; val dy = by - ay
         val length2 = dx * dx + dy * dy
