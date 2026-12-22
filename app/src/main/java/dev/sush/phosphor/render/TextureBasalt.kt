@@ -108,7 +108,7 @@ internal class TextureBasalt {
             val breath = noise.sample(i * 3.7f, time * .55f + i) * (1f + 1.2f * f.audio(.08f))
             ink.alpha = (165f * breath * smooth(f.reveal)).toInt().coerceIn(0, 255)
             canvas.withTranslation(fault(y / f.h) + f.shiftX(.3f), y + f.shiftY(.3f)) {
-                scale(150f, 190f)
+                scale(118f, 165f)
                 drawCircle(0f, 0f, 1f, ink)
             }
         }
@@ -122,7 +122,7 @@ internal class TextureBasalt {
             ink.alpha = (255f * .55f * fade).toInt()
             canvas.withTranslation(fault(y / f.h) + 34f * sin(time * .3f + i * 2.2f) + rise * .2f + f.shiftX(.3f + .8f * life),
                 y - rise + f.shiftY(.3f + .8f * life)) {
-                scale(105f + 105f * life, 85f + 100f * life)
+                scale(105f + 95f * life, 85f + 90f * life)
                 drawCircle(0f, 0f, 1f, ink)
             }
         }
@@ -450,7 +450,7 @@ internal class TextureBasalt {
         const val EMBER_SCALE = 0.42f
         const val EMBER_DEPTH = 0.75f
         const val EMBER_GAIN = 1.7f
-        const val PLUMES = 7
+        const val PLUMES = 5
         /** Rows behind and to the sides: only these can shade a cap the viewer sees. */
         val NEIGHBORS = arrayOf(-1 to -1, -1 to 0, -1 to 1, 0 to -1, 0 to 1)
     }
