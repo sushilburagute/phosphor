@@ -51,7 +51,7 @@ internal class OrbitScene(k: RenderKit, @Suppress("UNUSED_PARAMETER") cacheBands
 
 /** Sky layers and the walking figure shared by the orbit scenes. */
 internal class OrbitKit(val k: RenderKit) {
-    private val shade = Surface3(2, 6)
+    private val shade = Surface3(4, 6)
 
     /** A cast shadow from the feet at [x], [y] that widens and dissolves toward its far end. */
     fun shadow(canvas: Canvas, x: Float, y: Float, dx: Float, dy: Float, near: Float, far: Float, opacity: Int) {
@@ -59,12 +59,13 @@ internal class OrbitKit(val k: RenderKit) {
         for (j in 0 until 6) {
             val q = j / 5f
             val half = (near + (far - near) * q) * 0.5f
-            for (i in 0..1) {
-                val at = j * 2 + i
-                val side = (i * 2 - 1) * half
+            for (i in 0..3) {
+                val at = j * 4 + i
+                // The outer columns are clear, which softens the sides as well.
+                val side = (i - 1.5f) / 1.5f * half * if (i == 0 || i == 3) 1.3f else 1.8f
                 shade.screen[at * 2] = x + dx * q - dy * n * side
                 shade.screen[at * 2 + 1] = y + dy * q + dx * n * side
-                shade.colors[at] = alpha(Color.BLACK, (opacity * (1f - q) * (1f - 0.4f * q)).toInt())
+                shade.colors[at] = alpha(Color.BLACK, if (i == 0 || i == 3) 0 else (opacity * (1f - q) * (1f - 0.4f * q)).toInt())
             }
         }
         k.reset(k.fill)
@@ -112,9 +113,17 @@ internal class OrbitKit(val k: RenderKit) {
             coat.quadTo(-9f * u, -62f * u - rise, -6f * u, -83f * u - rise)
             coat.close()
             drawPath(coat, p)
-            drawCircle(3f * u, -92f * u - rise, 7.2f * u, p)
+            drawCircle(2.6f * u, -90f * u - rise, 7f * u, p)
         }
         k.reset(s); k.reset(p)
+    }
+
+    /** Bare palette ground. Dark areas stay as black as the palette allows, which OLED panels switch off. */
+    fun black(canvas: Canvas, f: Frame) {
+        k.reset(k.fill)
+        k.fill.color = f.c0
+        canvas.drawRect(0f, 0f, 1000f, f.h, k.fill)
+        k.reset(k.fill)
     }
 
     /** Pinpoint stars, each twinkling on its own phase. Day mode prints them as fine ink specks. */

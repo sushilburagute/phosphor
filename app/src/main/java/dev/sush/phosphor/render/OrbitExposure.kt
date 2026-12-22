@@ -95,7 +95,7 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
     private fun air(canvas: Canvas, f: Frame, horizon: Float, reveal: Float, heat: Float, glowX: Float) {
         sky.ensure(SKY_W, SKY_H)
         val scale = minOf(f.h, 2200f)
-        val night = mix(f.c0, f.c1, 0.035f)
+        val night = f.c0
         for (j in 0 until SKY_H) {
             val y = horizon * j / (SKY_H - 1f)
             val up = (horizon - y) / scale
@@ -107,7 +107,7 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
                 val bloom = exp(-dx * dx - dy * dy)
                 val away = (x - glowX) / 330f; val far = away * 0.45f
                 val ember = low * exp(-away * away) * (0.42f + 0.5f * heat) + band * exp(-far * far) * (0.24f + 0.14f * heat)
-                val cool = 0.19f * bloom + 0.26f * band
+                val cool = 0.14f * bloom + 0.21f * band
                 val color = mix(mix(night, f.c1, cool), f.c2, ember)
                 sky.pixels[j * SKY_W + i] = if (reveal >= 1f) color else mix(Color.BLACK, color, reveal)
             }
@@ -243,7 +243,7 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
     }
 
     private fun land(f: Frame, horizon: Float) {
-        val rise = minOf(f.h * 0.155f, 330f)
+        val rise = minOf(f.h * 0.14f + 32f, 335f)
         val key = (((f.c0 * 31 + f.c1) * 31 + f.c2) * 31 + f.seed) * 31 + rise.toInt()
         if (key == landKey) return
         landKey = key

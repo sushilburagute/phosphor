@@ -50,6 +50,7 @@ internal class OrbitThreshold(private val orbit: OrbitKit) {
         val h = f.h
         val reveal = smooth(f.reveal)
         val base = h * 0.805f + f.shiftY(0.35f)
+        orbit.black(canvas, f)
         orbit.stars(canvas, f, 200, 0f, h * 0.46f, 0.2f)
         orbit.meteor(canvas, f, 23f, 9f, h * 0.02f, h * 0.24f)
 

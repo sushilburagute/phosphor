@@ -40,6 +40,7 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
     fun draw(canvas: Canvas, f: Frame) {
         val h = f.h
         val reveal = smooth(f.reveal)
+        orbit.black(canvas, f)
         orbit.stars(canvas, f, 170, 0f, h * 0.7f, 0.12f)
         aim(f)
 
