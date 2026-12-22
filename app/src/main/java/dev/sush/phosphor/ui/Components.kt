@@ -142,32 +142,53 @@ fun <T> Segmented(options: List<Triple<T, String, Int?>>, selected: T, onSelect:
 }
 
 /**
- * A stand-in home screen over a preview: clock, an icon grid with labels and a dock, in the
- * label color the launcher will choose for this treatment. It shows readability honestly.
+ * A stand-in home screen over a preview, drawn as launchers show it in dark mode: a clear clock and
+ * weather widget with white text straight on the art, a dark card widget, icons with labels and a dock.
+ * The clear widgets are the hardest to read, so they sit where the art is busiest.
  */
 @Composable
 fun HomeScreenOverlay(modifier: Modifier = Modifier) {
     val ink = Color.White
     val tile = Color(0x33FFFFFF)
-    val names = listOf("Camera", "Maps", "Notes", "Music", "Photos", "Mail", "Clock", "Files", "Weather", "Calendar", "News", "Fitness")
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    val names = listOf("Camera", "Maps", "Notes", "Music", "Photos", "Mail", "Clock", "Files")
+    BoxWithConstraints(modifier.fillMaxSize().clearAndSetSemantics { contentDescription = "Sample home screen with widgets" }) {
         // Scale with the plate so the proportions match a 360dp-wide phone.
         val scale = maxWidth.value / 360f
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
         val tall = maxHeight
         fun d(v: Float) = (v * scale).dp
-        fun t(v: Float) = (v * scale).sp
+        fun t(v: Float) = (v * scale / fontScale).sp
+        @Composable
+        fun line(text: String, size: Float, family: androidx.compose.ui.text.font.FontFamily = PhosphorType.Text) =
+            Text(text, color = ink, fontFamily = family, fontSize = t(size), lineHeight = t(size * 1.3f), maxLines = 1)
         Column(Modifier.fillMaxSize().padding(horizontal = d(22f))) {
             Spacer(Modifier.height(tall * 0.075f))
             Text("12:45", color = ink, fontFamily = PhosphorType.Display, fontSize = t(64f), lineHeight = t(64f))
-            Text("Thursday, 13 November", color = ink, fontFamily = PhosphorType.Text, fontSize = t(14f))
-            Spacer(Modifier.height(tall * 0.14f))
-            for (row in 0 until 3) {
+            line("Thursday, 13 November", 14f)
+            Spacer(Modifier.height(tall * 0.12f))
+            Row(Modifier.fillMaxWidth().height(d(132f)), horizontalArrangement = Arrangement.spacedBy(d(12f))) {
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                    line("24°", 48f, PhosphorType.Display)
+                    line("Clear until evening", 13f)
+                    line("High 27°, low 18°", 13f)
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(d(24f))).background(Color(0xE617181C))
+                    .padding(d(16f)), verticalArrangement = Arrangement.SpaceBetween) {
+                    line("Today", 13f, PhosphorType.Title)
+                    Column {
+                        line("Lunch with Mira", 14f, PhosphorType.Title)
+                        line("1:00 to 2:00", 13f)
+                    }
+                }
+            }
+            Spacer(Modifier.height(d(26f)))
+            for (row in 0 until 2) {
                 Row(Modifier.fillMaxWidth().padding(bottom = d(18f)), horizontalArrangement = Arrangement.SpaceBetween) {
                     for (col in 0 until 4) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(d(70f))) {
                             Box(Modifier.size(d(52f)).clip(RoundedCornerShape(d(16f))).background(tile))
                             Text(names[row * 4 + col], color = ink, fontFamily = PhosphorType.Text, fontSize = t(11.5f),
-                                maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = d(5f)))
+                                lineHeight = t(15f), maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = d(5f)))
                         }
                     }
                 }

@@ -2,347 +2,332 @@ package dev.sush.phosphor.render
 
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LightingColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.graphics.RadialGradient
 import android.graphics.Shader
-import android.graphics.SweepGradient
-import androidx.core.graphics.withClip
-import androidx.core.graphics.withRotation
-import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * A drifting lamp and diagonal light bands form a [GradientField]. Each glass facet
- * resamples that field at its own scale, offset and dispersion.
- *
- * - **Fluted glass**: every rib squeezes, shifts and shears a wider slice of the light, once
- *   per colour channel at slightly different strengths, so rib edges split into red and blue
- *   like real dispersion. Each rib also focuses a bright caustic line and catches a specular lip.
- * - **Soft refraction**: ball lenses flip and magnify the light (again per channel, so their
- *   rims fringe spectrally), cast a soft shadow and a caustic focus spot on the backdrop.
+ * Fluted glass: a luminous bar and two spheres stand behind a ribbed pane. The scene behind is
+ * lit into two small fields, the far bar and the nearer spheres. Every rib is a cylindrical
+ * lens, so each pixel column looks along the ray its normal bends, farther aside for farther
+ * objects, and separately for red, green and blue. Flutes only bend light sideways, which means
+ * field and pane can share rows: a pane pixel costs one horizontal lookup per channel.
  */
-internal class GlassScene(private val k: RenderKit) : GradientField.Source {
-    private val field = GradientField()
-    private val screen = GradientScreen()
-    private var flute: Shader? = null
-    private var rim: Shader? = null
-    private var holo: Shader? = null
-    private var key = 0L
-    private val clip = Path()
-    private var lensMode = false
-    private var lampX = 0f
-    private var lampY = 0f
+internal class GlassScene(private val k: RenderKit) {
+    private val pane = ReliefBuffer()
+    private var rows = 0
 
-    // Per-channel copies of the light, added back together (exactly the original when aligned).
-    private val channels = Array(3) { c ->
-        Paint(Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = LightingColorFilter(0xFF shl (16 - c * 8), 0)
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
-        }
-    }
-    private val plain = Paint(Paint.FILTER_BITMAP_FLAG)
+    // Light behind the glass: far r, g, b, then near r, g, b (premultiplied) and coverage.
+    private var light = Array(7) { FloatArray(0) }
 
-    // Palette as 0..1 channels.
+    // Per pixel column of the pane: where each channel looks, and how the surface treats it.
+    private val farAt = Array(3) { FloatArray(MAX_COLS) }
+    private val nearAt = Array(3) { FloatArray(MAX_COLS) }
+    private val clear = FloatArray(MAX_COLS)
+    private val focus = FloatArray(MAX_COLS)
+    private val gleam = FloatArray(MAX_COLS)
+    private val sheen = FloatArray(MAX_COLS)
+
+    private val seams = FloatArray(MAX_RIBS * 4)
+    private val lips = FloatArray(MAX_RIBS * 4)
+    private var ribs = 0
+    private var seamShader: Shader? = null
+    private var lipShader: Shader? = null
+    private var shaderKey = 0L
+
     private val ground = FloatArray(3)
-    private val ink1 = FloatArray(3)
-    private val ink2 = FloatArray(3)
+    private val warm = FloatArray(3)
+    private val cool = FloatArray(3)
     private val core = FloatArray(3)
 
-    private fun prepare(f: Frame) {
-        split(f.c0, ground); split(f.c1, ink1); split(f.c2, ink2)
-        split(if (f.night) mix(f.c1, Color.WHITE, 0.55f) else mix(f.c1, f.c2, 0.5f), core)
-        val next = f.c0.toLong() * 31 + f.c2 + if (f.night) 1 else 2
-        if (next == key && flute != null) return
-        key = next
-        val dark = if (f.night) 0x59000000 else alpha(mix(f.c2, Color.BLACK, 0.3f), 42)
-        val light = if (f.night) 0x26FFFFFF else 0x73FFFFFF
-        // Across one flute: shadowed left wall, clear middle, bright lip, then the hard edge.
-        flute = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(dark, 0x00000000, 0x00FFFFFF, light, 0x00FFFFFF, dark),
-            floatArrayOf(0f, 0.22f, 0.62f, 0.84f, 0.92f, 1f), Shader.TileMode.CLAMP)
-        // Ball-lens rim: clear centre, a Fresnel brightening toward the edge, a dark outer line.
-        rim = RadialGradient(0f, 0f, 1f,
-            intArrayOf(0x00FFFFFF, 0x00FFFFFF, if (f.night) 0x18FFFFFF else 0x40FFFFFF, if (f.night) 0x80FFFFFF.toInt() else 0xCCFFFFFF.toInt(), if (f.night) 0x99000000.toInt() else 0x50000000),
-            floatArrayOf(0f, 0.72f, 0.9f, 0.975f, 1f), Shader.TileMode.CLAMP)
-        // Thin-film colour on the rim, like the holographic edge of a real lens.
-        val spectrum = intArrayOf(0xFFFF4D6D.toInt(), 0xFFFFB347.toInt(), 0xFFF8F06A.toInt(), 0xFF5BE3A0.toInt(),
-            0xFF4CC9F0.toInt(), 0xFF7B6CFF.toInt(), 0xFFE05CFF.toInt(), 0xFFFF4D6D.toInt())
-        holo = SweepGradient(0f, 0f, spectrum, null)
-    }
+    // The bar, as a segment with a radius.
+    private var ax = 0f; private var ay = 0f; private var bx = 0f; private var by = 0f
+    private var barRadius = 1f
+    private var unit = 1f
 
-    private fun split(color: Int, out: FloatArray) {
-        out[0] = Color.red(color) / 255f; out[1] = Color.green(color) / 255f; out[2] = Color.blue(color) / 255f
-    }
-
-    fun draw(canvas: Canvas, f: Frame, lenses: Boolean) {
-        lensMode = lenses
-        prepare(f)
-        val t = f.t * GRADIENT_PACE
-        val a = f.amount
-        lampX = if (lenses) 685f + sin(t * 0.41f) * 180f * a else 380f + sin(t * 0.5f) * 195f * a
-        lampX += f.shiftX(0.45f)
-        lampY = f.h * (if (lenses) 0.44f else 0.54f) + cos(t * 0.37f) * f.h * 0.12f * a + f.shiftY(0.45f)
-        field.ensure(f, 40)
-        field.fill(f, this)
-        if (lenses) lenses(canvas, f) else fluted(canvas, f)
+    fun draw(canvas: Canvas, f: Frame) {
+        split(f.c0, ground); split(f.c1, warm); split(f.c2, cool)
+        split(mix(f.c1, Color.WHITE, 0.6f), core)
+        val nextRows = (f.h / 20f).toInt().coerceIn(24, 110)
+        if (nextRows != rows) {
+            rows = nextRows
+            light = Array(7) { FloatArray(FIELD * rows) }
+        }
+        illuminate(f)
+        flute(f)
+        pane.ensure((280 + 680 * f.detail).toInt().coerceAtMost(MAX_COLS), rows)
+        columns(f)
+        refract(f)
+        k.reset(k.fill)
+        pane.draw(canvas, 0f, 0f, 1000f, f.h, k.fill)
+        edges(canvas, f)
     }
 
     // region Light behind the glass
 
-    override fun shade(f: Frame, x: Float, y: Float, out: GradientField) {
-        val sx = x - f.shiftX(0.3f)
-        val sy = y - f.shiftY(0.3f)
-        val v = y / f.h
-        val t = f.t * GRADIENT_PACE
-        val base = if (f.night) 0.14f + 0.22f * smooth((v - 0.1f) / 0.32f) - 0.2f * smooth((v - 0.84f) / 0.08f)
-            else 0.45f + 0.3f * smooth((v - 0.1f) / 0.4f)
-        val ex = (x - lampX) / 360f
-        val ey = (y - lampY) / 520f
-        val lamp = exp(-(ex * ex + ey * ey))
-        var w1: Float
-        var w2: Float
-        var hot: Float
-        if (lensMode) {
-            // Two soft lights and a long diagonal streak of light, as in a lens-flare photograph.
-            val bx = sx - 226f - sin(t * 0.23f) * 120f
-            val by = sy - f.h * 0.67f - cos(t * 0.19f) * 90f
-            val second = exp(-(bx * bx) / (560f * 560f) - (by * by) / (420f * 420f))
-            val d = (sx * 0.50f - sy * 0.87f + f.h * 0.31f + sin(t * 0.17f) * 80f) / 175f
-            val streak = exp(-d * d) * (0.6f + 0.4f * sin(sx * 0.004f + t * 0.3f))
-            w1 = lamp * base * 1.3f + streak * base * 0.45f
-            w2 = second * base * 1.22f + (1f - lamp) * base * 0.12f
-            hot = lamp * lamp * base * 0.48f + streak * streak * base * 0.38f
-        } else {
-            // A violet fold crosses one continuous wash of apricot light.
-            val fold = (sy - sx * 0.69f - f.h * 0.34f + sin(sx * 0.004f + t * 0.32f) * 105f) / 255f
-            val crease = exp(-fold * fold)
-            val edge = fold - 0.94f
-            val warm = exp(-edge * edge * 0.45f)
-            // A dark violet valley with a narrow peach crest. The steeper
-            // transition lets adjacent ribs pick up visibly different colours.
-            val crest = warm * warm * warm * warm
-            w1 = (lamp * 0.68f + warm * 0.95f + crest * 0.52f) * base * (1f - crease * 0.92f)
-            w2 = (crease * 1.20f + (1f - warm) * 0.26f) * base
-            hot = crest * lamp * base * 0.84f
+    private fun illuminate(f: Frame) {
+        val h = f.h
+        val t = f.t * PACE
+        val a = f.amount
+        unit = min(1f, h / 1200f)
+        val lean = 0.05f * sin(t * 0.31f) * a + 0.22f * f.variation(41)
+        val slide = 36f * sin(t * 0.43f) * a + 130f * f.variation(43) + f.shiftX(0.5f)
+        val lift = f.shiftY(0.5f) + h * 0.012f * sin(t * 0.37f + 1f) * a
+        // At rest this slope crosses each launcher row in the gap between two icons.
+        ax = -150f + slide; ay = h * (0.298f - lean) + lift
+        bx = 840f + slide; by = h * (0.788f + lean * 0.3f) + lift
+        barRadius = 35f * unit
+        val far0 = light[0]; val far1 = light[1]; val far2 = light[2]
+        val dx = bx - ax; val dy = by - ay
+        val length2 = dx * dx + dy * dy
+        val inv = 1f / sqrt(length2)
+        val power = smooth(f.reveal * 1.2f)
+        val breath = 1f + 0.05f * sin(t * 0.7f) * a
+        for (j in 0 until rows) {
+            val y = rowY(j, h)
+            // Quiet behind the clock and the dock; the far wall fades there.
+            val v = y / h
+            val calm = 0.16f + 0.84f * smooth((v - 0.2f) / 0.2f) * (1f - smooth((v - 0.8f) / 0.1f))
+            for (i in 0 until FIELD) {
+                val x = FIELD_X + i * FIELD_STEP
+                val px = x - ax; val py = y - ay
+                val along = (px * dx + py * dy) / length2
+                val s = along.coerceIn(0f, 1f)
+                val ex = px - s * dx; val ey = py - s * dy
+                val d = sqrt(ex * ex + ey * ey)
+                val side = (px * dy - py * dx) * inv
+                val q = d / barRadius
+                // A cylinder of light: hottest along its upper flank, dying to an ember underneath,
+                // with a soft defocused edge.
+                val across = side / barRadius
+                val body = 1f - smooth((q - 0.62f) / 0.8f)
+                val lit = across - 0.22f
+                val hot = exp(-lit * lit * 3.4f) * body
+                val near = exp(-d / (125f * unit))
+                val wide = exp(-(d * d) / (330f * 330f * unit * unit))
+                // The wall behind it catches violet above the bar and a dying ember below.
+                val above = smooth(0.5f + side / (150f * unit))
+                val violet = (wide * (0.20f + 0.40f * above) + near * 0.16f) * calm * (1f - body)
+                val ember = near * 0.26f * calm + body * (0.36f + 0.28f * smooth(0.5f + across * 0.6f)) + hot * 0.18f
+                val white = hot * 0.15f
+                val o = j * FIELD + i
+                far0[o] = (ground[0] * 0.6f + (cool[0] * violet + (warm[0] * ember + core[0] * white) * breath) * power)
+                far1[o] = (ground[1] * 0.6f + (cool[1] * violet + (warm[1] * ember + core[1] * white) * breath) * power)
+                far2[o] = (ground[2] * 0.6f + (cool[2] * violet + (warm[2] * ember + core[2] * white) * breath) * power)
+            }
         }
-        val brightness = when {
-            !f.night -> 0.9f
-            lensMode -> 0.82f
-            else -> 0.74f
-        }
-        val exposure = smooth(f.reveal * 1.3f) * brightness
-        w1 = (w1 * exposure).coerceIn(0f, 1f); w2 = (w2 * exposure).coerceIn(0f, 1f); hot = (hot * exposure).coerceIn(0f, 1f)
-        if (f.night) {
-            out.r = ground[0] + ink1[0] * w1 + ink2[0] * w2 + core[0] * hot
-            out.g = ground[1] + ink1[1] * w1 + ink2[1] * w2 + core[1] * hot
-            out.b = ground[2] + ink1[2] * w1 + ink2[2] * w2 + core[2] * hot
-        } else {
-            out.r = ground[0] * (1f - w1 * (1f - ink1[0])) * (1f - w2 * (1f - ink2[0])) * (1f - hot * 0.6f * (1f - core[0]))
-            out.g = ground[1] * (1f - w1 * (1f - ink1[1])) * (1f - w2 * (1f - ink2[1])) * (1f - hot * 0.6f * (1f - core[1]))
-            out.b = ground[2] * (1f - w1 * (1f - ink1[2])) * (1f - w2 * (1f - ink2[2])) * (1f - hot * 0.6f * (1f - core[2]))
-        }
-        out.cover = (w1 * 0.7f + hot).coerceIn(0f, 1f)
+        for (n in 3..6) light[n].fill(0f)
+        // The large sphere floats above the bar, the small one hangs in front and below it.
+        ball(f, 690f + 46f * sin(t * 0.29f + 0.6f) * a + 150f * f.variation(47) + f.shiftX(0.85f),
+            h * (0.468f + 0.012f * cos(t * 0.41f) * a) + f.shiftY(0.85f), 246f * unit, 24f, power)
+        ball(f, 236f + 38f * sin(t * 0.36f + 2.2f) * a + 120f * f.variation(53) + f.shiftX(1.05f),
+            h * (0.70f + 0.014f * sin(t * 0.47f) * a) + f.shiftY(1.05f), 118f * unit, 17f, power)
     }
 
-    /**
-     * Draw the light squeezed by [scale] around [cx] (sampling around [cx] + [shift]), sheared by
-     * [shear], with [spread] extra squeeze per colour channel. Callers clip to the facet first.
-     */
-    private fun refract(canvas: Canvas, f: Frame, cx: Float, cy: Float, scaleX: Float, scaleY: Float, shift: Float, shear: Float, spread: Float) {
-        k.fill.color = Color.BLACK
-        k.normal(k.fill)
-        canvas.drawRect(cx - 600f, -10f, cx + 600f, f.h + 10f, k.fill)
-        for (c in 0 until 3) {
-            val s = 1f + spread * (c - 1)
-            canvas.withTranslation(cx, cy) {
-                canvas.skew(0f, shear)
-                scale(scaleX * s, scaleY * (1f + (s - 1f) * 0.5f))
-                translate(-(cx + shift), -cy)
-                field.drawClamped(canvas, channels[c], cx + shift - 1400f, -400f, cx + shift + 1400f, f.h + 400f)
+    /** One satin sphere lit by the nearest point of the bar, with a violet rim from the wall. */
+    private fun ball(f: Frame, cx: Float, cy: Float, r: Float, blur: Float, power: Float) {
+        val dx = bx - ax; val dy = by - ay
+        val s = (((cx - ax) * dx + (cy - ay) * dy) / (dx * dx + dy * dy)).coerceIn(0f, 1f)
+        var lx = ax + s * dx - cx; var ly = ay + s * dy - cy
+        val reach = sqrt(lx * lx + ly * ly).coerceAtLeast(1f)
+        // The bar stands a little in front of the sphere's middle, so the lit cap faces us.
+        val lift = 0.42f
+        val n = 1f / sqrt(1f + lift * lift)
+        lx = lx / reach * n; ly = ly / reach * n
+        val lz = lift * n
+        val near0 = light[3]; val near1 = light[4]; val near2 = light[5]; val cover = light[6]
+        val outer = r + blur
+        val j0 = ((cy - outer) / f.h * rows - 0.5f).toInt().coerceIn(0, rows - 1)
+        val j1 = ((cy + outer) / f.h * rows + 0.5f).toInt().coerceIn(0, rows - 1)
+        val i0 = ((cx - outer - FIELD_X) / FIELD_STEP).toInt().coerceIn(0, FIELD - 1)
+        val i1 = ((cx + outer - FIELD_X) / FIELD_STEP + 1f).toInt().coerceIn(0, FIELD - 1)
+        for (j in j0..j1) {
+            val y = rowY(j, f.h) - cy
+            for (i in i0..i1) {
+                val x = FIELD_X + i * FIELD_STEP - cx
+                val d = sqrt(x * x + y * y)
+                if (d >= outer) continue
+                val a = 1f - smooth((d - r + blur) / (2f * blur))
+                val nx = x / r; val ny = y / r
+                val nz = sqrt((1f - nx * nx - ny * ny).coerceAtLeast(0f))
+                val facing = nx * lx + ny * ly + nz * lz
+                val diffuse = smooth((facing + 0.12f) / 1.12f)
+                val gloss = facing.coerceAtLeast(0f).let { it * it }.let { it * it }.let { it * it }
+                val limb = (1f - nz).let { it * it * it }
+                val back = limb * (0.5f - 0.5f * (nx * lx + ny * ly)) * 0.75f
+                val sky = (0.10f + 0.12f * (0.5f - 0.5f * ny)) * (1f - 0.75f * diffuse)
+                val lit = diffuse * 0.57f + gloss * 0.16f
+                val o = j * FIELD + i
+                val keep = 1f - a
+                near0[o] = near0[o] * keep + a * (ground[0] * 0.5f + (warm[0] * lit + core[0] * gloss * 0.30f + cool[0] * (sky + back)) * power)
+                near1[o] = near1[o] * keep + a * (ground[1] * 0.5f + (warm[1] * lit + core[1] * gloss * 0.30f + cool[1] * (sky + back)) * power)
+                near2[o] = near2[o] * keep + a * (ground[2] * 0.5f + (warm[2] * lit + core[2] * gloss * 0.30f + cool[2] * (sky + back)) * power)
+                cover[o] = cover[o] * keep + a
             }
         }
     }
 
     // endregion
 
-    // region Fluted glass
+    // region The pane
 
-    private fun fluted(canvas: Canvas, f: Frame) {
-        val h = f.h
-        val t = f.t * GRADIENT_PACE
-        val a = f.amount
-        val p = k.fill
-        val s = k.stroke
-        val glassShift = f.shiftX(1.2f)
-        // Fine flutes narrow from left to right, as in a pane photographed at an angle.
-        var x = -72f + glassShift
-        var index = 0
-        while (x < 1014f) {
-            val width = (22f + 20f * (1f - (x / 1000f).coerceIn(0f, 1f))) * (1f + f.composition)
-            val cx = x + width / 2f
-            // Each flute sweeps a slightly different slice of the lamp as it passes behind the pane.
-            val sweep = sin(t * 0.66f + index * 0.43f) * a
-            val shift = (cx - 500f) * 0.13f + sin(index * 1.7f) * 9f + sweep * 27f
-            val shear = 0.16f * sin(index * 0.9f + t * 0.38f)
-            val scale = 0.19f + sweep * 0.038f
-            val spread = 0.032f + sweep * 0.009f
-            canvas.withClip(x, 0f, x + width + 0.5f, h) {
-                refract(canvas, f, cx, h * 0.5f, scale, 1f, shift, shear, spread)
-
-                // Caustic: the rib focuses a narrow band of light into a bright thread.
-                val focusX = x + width * (0.58f + 0.22f * sin(index * 1.3f + t * 0.23f) * 0.5f + 0.12f * ((lampX - cx) / 1000f).coerceIn(-1f, 1f))
-                canvas.withClip(focusX - 1.5f, 0f, focusX + 1.5f, h) {
-                    translate(focusX, 0f)
-                    scale(0.06f, 1f)
-                    translate(-(focusX + shift * 1.4f), 0f)
-                    plain.alpha = if (f.night) 80 else 75
-                    k.blend(plain, if (f.night) RenderKit.Mode.ADD else RenderKit.Mode.SCREEN)
-                    field.drawClamped(canvas, plain, focusX + shift * 1.4f - 600f, -10f, focusX + shift * 1.4f + 600f, h + 10f)
-                    k.normal(plain)
-                }
-
-                // Shading across the flute, then the specular lip.
-                canvas.withTranslation(x, 0f) {
-                    scale(width, 1f)
-                    p.shader = flute
-                    drawRect(0f, 0f, 1f, h, p)
-                }
-                p.shader = null
-            }
-
-            k.luminous(s, f.night)
-            s.color = Color.WHITE
-            s.alpha = min255((if (f.night) 23f else 75f) + field.sample(cx, lampY) * 55f)
-            s.strokeWidth = 0.9f
-            canvas.drawLine(x + width * 0.88f, -10f, x + width * 0.88f, h + 10f, s)
-            k.normal(s)
-            x += width
-            index++
+    /** Lay out ribs from wide to narrow, as in a pane that turns away toward the right. */
+    private fun flute(f: Frame) {
+        val shift = f.shiftX(1.35f)
+        val spacing = 1f + 1.24f * f.composition
+        var x = -96f * spacing + shift
+        ribs = 0
+        while (x < 1010f && ribs < MAX_RIBS - 1) {
+            val u = ((x - shift) / 1000f).coerceIn(0f, 1f)
+            seams[ribs * 4] = x
+            ribs++
+            x += (27f + 57f * (1f - u) * (1f - u)) * spacing
         }
+        seams[ribs * 4] = x
+    }
+
+    private fun columns(f: Frame) {
+        val w = pane.width
+        val step = 1000f / w
+        // The reflected window sits up and to the left; it slides over a rib as the view moves.
+        val view = f.shiftX(1f) / 64f + 0.10f * sin(f.t * PACE * 0.5f) * f.amount
+        var rib = 0
+        for (c in 0 until w) {
+            val x = (c + 0.5f) * step
+            while (rib < ribs - 1 && x >= seams[(rib + 1) * 4]) rib++
+            val left = seams[rib * 4]
+            val width = seams[(rib + 1) * 4] - left
+            val u = ((x - left) / width * 2f - 1f).coerceIn(-1f, 1f)
+            val slope = u * (0.72f + 0.28f * u * u)
+            val depth = 1f - 0.22f * (x / 1000f)
+            for (channel in 0..2) {
+                // Blue bends more than red. The offset grows with the slope, so fringes widen
+                // toward the seams and vanish in the middle of a rib.
+                val bend = slope * (1f + DISPERSION * (channel - 1)) * depth
+                farAt[channel][c] = column(x - bend * FAR)
+                nearAt[channel][c] = column(x - bend * NEAR)
+            }
+            val edge = abs(u)
+            val e2 = edge * edge
+            val fresnel = 0.03f + 0.55f * e2 * e2 * e2
+            val groove = smooth((1f - edge) * width / 7f)
+            clear[c] = (1f - fresnel) * (0.22f + 0.78f * groove) * (1f - 0.16f * u)
+            // Cylinders gather light toward the middle of the rib.
+            focus[c] = exp(-(u + 0.12f) * (u + 0.12f) * 14f) * 0.26f
+            val at = -0.44f + 0.30f * view - 0.10f * (x / 1000f)
+            val span = (1.5f / width * 2f).coerceAtLeast(0.045f)
+            val g = (u - at) / span
+            gleam[c] = exp(-g * g)
+            sheen[c] = groove * (0.10f + 0.9f * fresnel) * (0.7f - 0.6f * u)
+        }
+    }
+
+    private fun column(x: Float) = ((x - FIELD_X) / FIELD_STEP).coerceIn(0f, FIELD - 1.001f)
+
+    private fun refract(f: Frame) {
+        val w = pane.width
+        val out = pane.pixels
+        val cover = light[6]
+        val power = 0.3f + 0.7f * smooth(f.reveal)
+        val drift = 0.03f * sin(f.t * PACE * 0.33f) * f.amount + f.shiftY(1f) / f.h
+        for (j in 0 until rows) {
+            val v = rowY(j, f.h) / f.h
+            val o = j * FIELD
+            // The reflected window is a tall soft patch; the rest of the pane mirrors a dim room.
+            val p = (v - 0.45f - drift) / 0.24f
+            val window = exp(-p * p) * 66f * power
+            val room = (0.20f + 0.16f * exp(-p * p)) * power
+            for (c in 0 until w) {
+                var argb = 0xFF
+                for (channel in 0..2) {
+                    val fx = farAt[channel][c]
+                    val fi = fx.toInt(); val fu = fx - fi
+                    val far = light[channel]
+                    val back = far[o + fi] + (far[o + fi + 1] - far[o + fi]) * fu
+                    val nx = nearAt[channel][c]
+                    val ni = nx.toInt(); val nu = nx - ni
+                    val near = light[3 + channel]
+                    val front = near[o + ni] + (near[o + ni + 1] - near[o + ni]) * nu
+                    val a = cover[o + ni] + (cover[o + ni + 1] - cover[o + ni]) * nu
+                    val seen = front + back * (1f - a)
+                    // The caustic only shows where there is light to gather.
+                    val value = seen * clear[c] * (1f + focus[c] * seen / 150f) +
+                        gleam[c] * window * (0.45f + 0.55f * core[channel] / 255f) + sheen[c] * room * cool[channel]
+                    argb = (argb shl 8) or Light3.shoulder(value)
+                }
+                out[j * w + c] = argb
+            }
+        }
+        pane.commit()
+    }
+
+    /** Crisp vectors where ribs meet: a dark groove and, right beside it, a lit lip. */
+    private fun edges(canvas: Canvas, f: Frame) {
+        val h = f.h
+        val key = (f.c1.toLong() * 31 + f.c2) * 31 + h.toBits()
+        if (key != shaderKey || seamShader == null) {
+            shaderKey = key
+            val lip = mix(f.c2, mix(f.c1, Color.WHITE, 0.5f), 0.5f)
+            seamShader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0x70000000, 0xC8000000.toInt(), 0x90000000.toInt()),
+                null, Shader.TileMode.CLAMP)
+            lipShader = LinearGradient(0f, 0f, 0f, h, intArrayOf(alpha(lip, 22), alpha(lip, 92), alpha(lip, 120), alpha(lip, 18)),
+                floatArrayOf(0f, 0.42f, 0.72f, 1f), Shader.TileMode.CLAMP)
+        }
+        for (n in 0 until ribs) {
+            val x = seams[n * 4]
+            seams[n * 4 + 1] = -2f; seams[n * 4 + 2] = x; seams[n * 4 + 3] = h + 2f
+            lips[n * 4] = x + 2.4f; lips[n * 4 + 1] = -2f; lips[n * 4 + 2] = x + 2.4f; lips[n * 4 + 3] = h + 2f
+        }
+        val p = k.stroke
+        k.normal(p)
+        p.strokeCap = Paint.Cap.BUTT
+        p.shader = seamShader
+        p.alpha = 255
+        p.strokeWidth = 2.6f
+        canvas.drawLines(seams, 0, ribs * 4, p)
+        p.shader = lipShader
+        p.alpha = (255f * (0.25f + 0.75f * smooth(f.reveal))).toInt()
+        p.strokeWidth = 1.3f
+        canvas.drawLines(lips, 0, ribs * 4, p)
+        p.strokeCap = Paint.Cap.ROUND
         k.reset(p)
-        k.reset(s)
     }
 
     // endregion
 
-    // region Soft refraction
+    private fun rowY(j: Int, h: Float) = (j + 0.5f) * h / rows
 
-    private fun lenses(canvas: Canvas, f: Frame) {
-        val h = f.h
-        val t = f.t
-        val a = f.amount
-        // The backdrop: soft light printed through a halftone, so the lenses have detail to bend.
-        k.reset(plain)
-        field.draw(canvas, f, plain)
-        printScreen(canvas, f)
-
-        // Cropped, overlapping lenses leave the rim and its shadow as the main forms.
-        lens(canvas, f, 673f + sin(t * 0.38f) * 78f * a + f.shiftX(0.65f),
-            h * 0.62f + cos(t * 0.29f) * 70f * a + f.shiftY(0.65f), 370f)
-        lens(canvas, f, 875f + cos(t * 0.33f) * 105f * a + f.shiftX(1f),
-            h * 0.39f + sin(t * 0.31f) * 89f * a + f.shiftY(1f), 415f)
-        lens(canvas, f, 82f + sin(t * 0.34f) * 112f * a + f.shiftX(1.4f),
-            h * 0.50f + cos(t * 0.28f) * 99f * a + f.shiftY(1.4f), 452f)
+    private fun split(color: Int, out: FloatArray) {
+        out[0] = Color.red(color).toFloat(); out[1] = Color.green(color).toFloat(); out[2] = Color.blue(color).toFloat()
     }
-
-    private fun lens(canvas: Canvas, f: Frame, x: Float, y: Float, r: Float) {
-        val night = f.night
-        val mode = if (night) RenderKit.Mode.ADD else RenderKit.Mode.INK
-        // Light arrives from the lamp; the shadow falls away from it, the caustic beyond it.
-        val dx = x - lampX
-        val dy = y - lampY
-        val d = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-        val ux = dx / d; val uy = dy / d
-        val sx = x + ux * r * 0.32f
-        val sy = y + uy * r * 0.32f + r * 0.18f
-        shadow(canvas, f, sx, sy, r)
-        val light = field.sample(x, y)
-        val spot = r * (0.27f - 0.08f * light)
-        val cx = x + ux * r * 0.55f
-        val cy = y + uy * r * 0.55f + r * 0.12f
-        val power = 0.35f + light
-        k.glow(canvas, k.glowA, cx, cy, spot * 2.6f, spot * 2.2f, min255(70f * power), mode)
-        k.glow(canvas, if (night) k.glowWhite else k.glowB, cx, cy, spot, spot * 0.85f, min255(150f * power), mode)
-
-        clip.reset()
-        clip.addCircle(x, y, r, Path.Direction.CW)
-        canvas.withClip(clip) {
-            // Fresnel reflections and a magnified, inverted image distinguish a lens from a flat disc.
-            val m = 1.4f + light * 0.24f
-            refract(canvas, f, x, y, -m, -m, 0f, 0f, 0.027f)
-            canvas.withTranslation(x, y) {
-                canvas.scale(-m, -m)
-                canvas.translate(-x, -y)
-                printScreen(canvas, f)
-                // A lens gathers light: its body glows a little brighter than the world around it.
-                plain.alpha = if (night) 33 else 35
-                k.blend(plain, if (night) RenderKit.Mode.ADD else RenderKit.Mode.INK)
-                field.drawClamped(canvas, plain, x - 1000f, y - 1000f, x + 1000f, y + 1000f)
-                k.reset(plain)
-            }
-            canvas.translate(x, y)
-            canvas.withRotation(f.t * GRADIENT_PACE * 9f + x * 0.2f) {
-                k.stroke.shader = holo
-                k.stroke.strokeWidth = r * 0.055f
-                k.stroke.alpha = if (night) 42 else 38
-                k.blend(k.stroke, if (night) RenderKit.Mode.SCREEN else RenderKit.Mode.INK)
-                drawCircle(0f, 0f, r * 0.93f, k.stroke)
-                k.reset(k.stroke)
-                k.stroke.strokeWidth = 1f
-            }
-            canvas.scale(r, r)
-            k.fill.shader = rim
-            canvas.drawCircle(0f, 0f, 1f, k.fill)
-            k.reset(k.fill)
-        }
-
-        // Specular: a soft window reflection and a thin crescent on the far rim.
-        val s = k.stroke
-        k.glow(canvas, k.glowWhite, x - r * 0.38f, y - r * 0.42f, r * 0.26f, r * 0.15f, if (night) 120 else 200,
-            if (night) RenderKit.Mode.SCREEN else RenderKit.Mode.NORMAL)
-        k.luminous(s, night)
-        s.color = if (night) mix(f.c2, Color.WHITE, 0.4f) else f.c2
-        s.alpha = 150
-        s.strokeWidth = 2.4f
-        k.rect.set(x - r * 0.9f, y - r * 0.9f, x + r * 0.9f, y + r * 0.9f)
-        canvas.drawArc(k.rect, 20f, 110f, false, s)
-        s.color = if (night) mix(f.c1, Color.WHITE, 0.3f) else f.c1
-        s.alpha = 120
-        s.strokeWidth = 1.6f
-        k.rect.set(x - r * 0.96f, y - r * 0.96f, x + r * 0.96f, y + r * 0.96f)
-        canvas.drawArc(k.rect, 200f, 70f, false, s)
-        k.reset(s)
-    }
-
-    private fun printScreen(canvas: Canvas, f: Frame) {
-        val gap = if (f.night) mix(f.c0, Color.BLACK, 0.35f) else mix(f.c0, Color.WHITE, 0.6f)
-        screen.draw(canvas, f, field, gap, if (f.night) 0.39f else 0.34f, 10f / f.detail.coerceAtLeast(0.35f), 30f, lines = false)
-    }
-
-    private fun shadow(canvas: Canvas, f: Frame, x: Float, y: Float, r: Float) {
-        // A soft contact shadow: dark at night, a pale ink by day.
-        k.glow(canvas, k.glowGround, x, y, r * 1.1f, r * 1.0f, if (f.night) 150 else 60,
-            if (f.night) RenderKit.Mode.NORMAL else RenderKit.Mode.INK)
-    }
-
-    // endregion
-
-    private fun min255(v: Float) = v.toInt().coerceIn(0, 255)
 
     fun release() {
-        flute = null; rim = null; holo = null; key = 0
-        field.release()
-        screen.release()
+        pane.release()
+        light = Array(7) { FloatArray(0) }
+        rows = 0
+        seamShader = null; lipShader = null; shaderKey = 0
     }
 
+    private companion object {
+        /** Objects behind glass should drift, never churn, even at the fastest setting. */
+        const val PACE = 0.6f
+        const val MAX_COLS = 960
+        const val MAX_RIBS = 96
+        const val FIELD = 144
+        const val FIELD_X = -220f
+        const val FIELD_STEP = 1440f / (FIELD - 1)
+        /** Sideways ray travel at the edge of a rib, for the bar and for the nearer spheres. */
+        const val FAR = 118f
+        const val NEAR = 58f
+        const val DISPERSION = 0.11f
+    }
 }

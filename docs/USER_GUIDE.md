@@ -46,7 +46,7 @@ Long-press the app icon for shortcuts. The **Next look** Quick Settings tile and
 
 Open **Palette library** to try colors chosen for the current design. For Basalt, try **Obsidian** for graphite and silver, **Malachite** for mineral green and gold, or **Volcanic glass** for violet and orange. Each choice becomes an editable three-color palette.
 
-**New variation** changes framing and animation phase. Save the look to keep the same variation. **Time** uses a local 24-hour lighting cycle. **System** dims the scene in dark mode. **Shade clock and dock** darkens either edge independently.
+**New variation** changes framing and animation phase. Save the look to keep the same variation. **Time** uses a local 24-hour lighting cycle. **System** dims the scene in dark mode. **Shade behind widgets** darkens the clock, widget and dock areas independently. Turn on the home screen preview to check them against sample dark-mode widgets.
 
 **Local weather** is optional. Searching sends the entered name to [Open-Meteo](https://open-meteo.com/). When a weather wallpaper is visible, Phosphor uses the selected city coordinates to check conditions up to once per hour. No GPS permission is required. An offline reading expires after six hours. **Change or forget city** clears the shared location for all looks.
 

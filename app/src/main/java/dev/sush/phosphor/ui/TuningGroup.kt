@@ -26,7 +26,7 @@ internal fun WallpaperSettings.pasteTuning(source: WallpaperSettings) = copy(
     },
     customColorCount = if (source.palette == ScenePalette.CUSTOM) source.customColorCount else 3,
     liveColors = source.liveColors, darken = source.darken, lighting = source.lighting,
-    shadeTop = source.shadeTop, shadeBottom = source.shadeBottom,
+    shadeTop = source.shadeTop, shadeBottom = source.shadeBottom, shadeWidgets = source.shadeWidgets,
     speed = source.speed, intensity = source.intensity, parallax = source.parallax, tiltParallax = source.tiltParallax,
     reducedMotion = source.reducedMotion, playback = source.playback, touch = source.touch, fps = source.fps,
     studioLayers = source.studioLayers,

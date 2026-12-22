@@ -323,7 +323,7 @@ private fun Controls(
         }
 
         TuningGroup(R.string.edit_lighting, R.drawable.ic_sun, {
-            onChange(settings.copy(seed = 0, lighting = defaults.lighting, weather = false, shadeTop = 0f, shadeBottom = 0f))
+            onChange(settings.copy(seed = 0, lighting = defaults.lighting, weather = false, shadeTop = 0f, shadeBottom = 0f, shadeWidgets = 0f))
         }) { StudioControls(settings, onChange) }
 
         TuningGroup(R.string.edit_motion, R.drawable.ic_motion, {

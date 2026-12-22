@@ -58,15 +58,15 @@ The artwork is composed for white launcher labels. The service supplies `Wallpap
 The artwork keeps labels readable by composition, not by dimming everything:
 
 - Dark grounds give white labels contrast.
-- Bright features sit between typical icon rows. For example, Long exposure's horizon is at 55% height and Threshold's at about 82%, between the last row and the dock.
+- Bright features sit between typical icon rows. For example, Threshold's horizon is at about 80% height, between the last row and the dock.
 - A soft veil of ground color sits behind the status bar, clock and dock (`WallpaperRenderer.LEGIBILITY_TOP/BOTTOM`).
-- "Calm the artwork" darkens the wallpaper.
+- "Calm the artwork" darkens the wallpaper. "Shade behind widgets" darkens the clock, widget or dock area alone.
 
-`WallpaperRendererTest.launcherLabelsStayReadable` scores 16 label slots, the clock and the dock for every procedural preset at three moments. The score is the share of pixels where a label reaches 4.5:1 contrast. Clock and dock require 90% coverage. Label slots require an 85% average and a 45% minimum per slot. Northern veil and Low tide have a 60% minimum per slot.
+`WallpaperRendererTest.launcherLabelsStayReadable` scores 16 label slots, the clock and the dock for every procedural preset at three moments. The score is the share of pixels where a label reaches 4.5:1 contrast. Clock and dock require 90% coverage. Label slots require an 85% average and a 45% minimum per slot. Clear widgets put white text straight on the art, so two wide areas between the clock and dock also need 85%. Northern veil and Low tide have a 60% minimum per slot.
 
 ## Ambient motion and parallax
 
-Motion belongs to the subject. Solstice fans amber rays over a low horizon. Northern veil reflects three layers of jade curtains in a mountain lake. Signal bloom carries glyphs along a diagonal beam. Daybreak lights halftone clouds from below. Low tide carries fine silk fibres across broad turquoise swells. Basalt keeps its relief shallow so labels remain clear.
+Motion belongs to the subject. Solstice sends shafts of light past terraced ridges. Northern veil relights its mountains and fjord as the curtains fold. Signal bloom carries glyphs out of a vanishing point. Daybreak lights halftone clouds from below. Low tide rolls swells toward a lit pool. Starfall's meteors light the snow as they pass.
 
 Near and distant layers shift by different amounts during the ambient camera drift and on launcher page changes. Direct wallpaper touches have no visual effect. Wake reveals the artwork over 1.5 seconds. Lock and unlock have their own transition setting.
 

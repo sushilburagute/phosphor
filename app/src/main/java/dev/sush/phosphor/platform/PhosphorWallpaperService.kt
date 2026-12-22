@@ -40,7 +40,7 @@ class PhosphorWallpaperService : WallpaperService() {
     /** Each engine owns its renderer: the picker and the active wallpaper can coexist. */
     private inner class PhosphorEngine : Engine() {
         private val handler = Handler(Looper.getMainLooper())
-        private val renderer = WallpaperRenderer(cacheOrbitBands = true)
+        private val renderer = WallpaperRenderer()
         private val quality = LiveRenderQuality()
         private val store = SettingsStore(this@PhosphorWallpaperService)
         private val powerManager = getSystemService(PowerManager::class.java)
@@ -258,7 +258,8 @@ class PhosphorWallpaperService : WallpaperService() {
                 settings.depth != next.depth || settings.studioLayers != next.studioLayers ||
                 settings.adaptiveContrast != next.adaptiveContrast || settings.seasonal != next.seasonal ||
                 settings.solarLighting != next.solarLighting ||
-                settings.shadeTop != next.shadeTop || settings.shadeBottom != next.shadeBottom || settings.presetId != next.presetId || settings.imagePath != next.imagePath ||
+                settings.shadeTop != next.shadeTop || settings.shadeBottom != next.shadeBottom ||
+                settings.shadeWidgets != next.shadeWidgets || settings.presetId != next.presetId || settings.imagePath != next.imagePath ||
                 settings.imageFocusX != next.imageFocusX || settings.imageFocusY != next.imageFocusY ||
                 settings.darken != next.darken || settings.intensity != next.intensity ||
                 settings.composition != next.composition || settings.palette != next.palette ||

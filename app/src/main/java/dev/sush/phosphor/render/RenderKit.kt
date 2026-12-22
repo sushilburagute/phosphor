@@ -116,28 +116,6 @@ class RenderKit {
         normal(paint)
     }
 
-    /** A tiny figure for scale, standing with a long shadow, optionally mid-stride. */
-    fun figure(canvas: Canvas, x: Float, y: Float, height: Float, color: Int, stride: Float = 0f, shadow: Int = 0) {
-        val u = height / 30f
-        fill.shader = null
-        normal(fill)
-        if (shadow != 0) {
-            fill.color = shadow
-            rect.set(x - 46f * u, y - 0.9f * u, x + 1.5f * u, y + 0.9f * u)
-            canvas.drawRoundRect(rect, u, u, fill)
-        }
-        fill.color = color
-        canvas.drawCircle(x, y - 26.5f * u, 2.6f * u, fill)
-        rect.set(x - 3.4f * u, y - 23.2f * u, x + 3.4f * u, y - 11f * u)
-        canvas.drawRoundRect(rect, 2.6f * u, 2.6f * u, fill)
-        stroke.shader = null
-        normal(stroke)
-        stroke.color = color
-        stroke.strokeWidth = 2.6f * u
-        canvas.drawLine(x - 1.4f * u, y - 12f * u, x - 1.6f * u - stride * 3f * u, y - 0.8f * u, stroke)
-        canvas.drawLine(x + 1.4f * u, y - 12f * u, x + 1.6f * u + stride * 3f * u, y - 0.8f * u, stroke)
-    }
-
     fun release() {
         glowA = null; glowB = null; glowWhite = null; glowGround = null
         key = 0

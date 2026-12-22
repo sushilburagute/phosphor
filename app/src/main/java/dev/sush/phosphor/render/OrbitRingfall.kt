@@ -1,208 +1,294 @@
 package dev.sush.phosphor.render
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Path
-import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 
+/**
+ * A ring world seen from just outside its near edge. The plain is flat underfoot, and its far
+ * side curls up into a wave that hangs over the viewer. Angle 0 is the nearest point of the ring
+ * and grows clockwise, so a quarter turn is the left side and half a turn is the far side.
+ */
 internal class OrbitRingfall(private val orbit: OrbitKit) {
     private val k = orbit.k
-    private val ridge = Path()
-    private val crest = Path()
-    private var ridgeKey = 0f
+    private val camera = Camera3()
+    private val bokeh = Bokeh()
+    private var ink: Bitmap? = null
+    private var inkKey = 0
+    private var sheets: Array<OrbitSheet>? = null
+    private var rim: Surface3? = null
+    private val dots = Array(DOT_SIZES * DOT_INKS) { FloatArray(4096) }
+    private val dotCounts = IntArray(dots.size)
+
+    // The surface point last computed by [place].
+    private var wx = 0f; private var wy = 0f; private var wz = 0f; private var climb = 0f
+    private var centerX = 0f; private var centerZ = 0f
+    private var bankSin = 0f; private var bankCos = 1f
+    private var crest = 0f
 
     fun draw(canvas: Canvas, f: Frame) {
         val h = f.h
         val reveal = smooth(f.reveal)
-        orbit.stars(canvas, f, 200, 0f, h, 0.2f)
-        val cx = 72f + sin(f.t * 0.17f) * 38f * f.amount + f.shiftX(0.7f)
-        val cy = h * 0.566f + f.shiftY(0.6f)
-        // Keep the lower limb just beneath the cloud deck on tall phones.
-        val radius = (h * 0.287f).coerceIn(438f, 674f)
-        val tilt = 31f + 50f * f.composition + sin(f.t * 0.22f) * 7f * f.amount + f.shiftX(1f) * 0.08f
-        val flat = 0.78f + cos(f.t * 0.25f) * 0.09f * f.amount + f.shiftY(1f) * 0.0015f
-        orbit.trails(canvas, f, cx - 46f, cy - 28f, flat, tilt, 1500, 53, 0.65f, 1470f)
+        orbit.black(canvas, f)
+        orbit.stars(canvas, f, 170, 0f, h * 0.7f, 0.12f)
+        aim(f)
 
-        // The planet itself: an occluding disc of ground with a faintly lit face.
-        val p = k.fill
-        p.shader = null
-        k.normal(p)
-        p.color = f.c0
-        canvas.drawCircle(cx, cy, radius, p)
-        k.glow(canvas, k.glowA, cx + radius * 0.5f, cy - radius * 0.1f, radius * 0.9f, radius * 0.9f,
-            if (f.night) 16 else 26, if (f.night) RenderKit.Mode.SCREEN else RenderKit.Mode.INK)
-
-        // The burning rim: layered arcs from wide haze to a white-hot core.
-        val flare = (0.5f + 0.5f * sin(f.t * 0.45f)) * f.amount * 0.5f
-        val sweep = 196f * (0.2f + reveal * 0.8f)
-        val start = -100f + (196f - sweep) / 2f
-        k.rect.set(cx - radius, cy - radius, cx + radius, cy + radius)
-        val s = k.stroke
-        k.additive(s, f.night)
-        fun rim(color: Int, width: Float, alphaValue: Int) {
-            s.color = color
-            s.alpha = (alphaValue * (0.6f + reveal * 0.4f) + flare * 60f).toInt().coerceIn(0, 255)
-            s.strokeWidth = width * (1f + flare * 0.6f)
-            canvas.drawArc(k.rect, start, sweep, false, s)
-        }
-        // Cold upper atmosphere, then a hot crescent where the rim meets
-        // the clouds. The broad glows follow the tangent of the limb.
-        rim(f.c1, 96f, 26)
-        rim(f.c1, 41f, 62)
-        canvas.withTranslation(cx, cy) {
-            rotate(47f + 7f * sin(f.t * 0.22f) * f.amount)
-            k.glow(canvas, k.glowB, radius - 18f, 0f, 141f, radius * 0.78f, (186 * reveal).toInt(), k.modeFor(f))
-            k.glow(canvas, k.glowB, radius, 0f, 70f, radius * 0.52f, (202 * reveal).toInt(), k.modeFor(f))
-        }
-        rim(f.c2, 17f, 95)
-        rim(mix(f.c2, Color.WHITE, 0.55f), 7f, 174)
-        rim(Color.WHITE, 3.2f, 255)
-        k.reset(s)
-
-        // A small moon crosses in front of the planet and its bright rings.
-        val transit = f.t * 0.23f + 0.7f
-        val moonX = cx + radius + 78f + sin(transit) * 123f + f.shiftX(1f)
-        val moonY = cy - 182f + cos(transit) * 84f - sin(transit) * 55f + f.shiftY(0.7f)
-        p.color = if (f.night) mix(f.c0, Color.BLACK, 0.5f) else f.c0
-        val moonRadius = 19f
-        canvas.drawCircle(moonX, moonY, moonRadius, p)
-        s.color = if (f.night) mix(f.c2, Color.WHITE, 0.5f) else f.c2
-        s.strokeWidth = 2.2f
-        k.rect.set(moonX - moonRadius, moonY - moonRadius, moonX + moonRadius, moonY + moonRadius)
-        canvas.drawArc(k.rect, -82f, 142f, false, s)
-
-        val horizon = h * 0.84f
-        atmosphere(canvas, f, horizon, reveal, flare)
-        clouds(canvas, f, horizon, reveal)
-        // Scatter light over the distant cloud tops before drawing the foreground.
-        k.glow(canvas, k.glowA, 512f, horizon, 1040f, 96f, (120 * reveal).toInt(), k.modeFor(f))
-        k.glow(canvas, k.glowWhite, cx + 135f, horizon, 580f, 39f, (208 * reveal).toInt(), k.modeFor(f))
-        ridge(canvas, f)
-        k.reset(s)
+        val paint = k.fill
+        val image = ink(f)
+        val halves = sheets ?: Array(2) { OrbitSheet(BANDS, CELLS, ROWS) }.also { sheets = it }
+        for (side in 0..1) plain(canvas, f, halves[side], image, side, reveal)
+        k.reset(paint)
+        beads(canvas, f, reveal)
+        edge(canvas, f, reveal)
+        walker(canvas, f)
+        motes(canvas, f, reveal)
     }
 
-    /** The glowing atmospheric horizon: a white line over blue haze, a red glint along it. */
-    private fun atmosphere(canvas: Canvas, f: Frame, y: Float, reveal: Float, heat: Float) {
-        val hot = 1f + heat * 0.6f
-        val p = k.stroke
-        p.shader = null
-        if (f.night) {
-            k.glow(canvas, k.glowA, 500f, y, 1100f, 60f * hot, (120 * reveal).toInt(), RenderKit.Mode.SCREEN)
-            k.glow(canvas, k.glowWhite, 620f, y, 900f, 10f * hot, (200 * reveal).toInt(), RenderKit.Mode.SCREEN)
-            k.glow(canvas, k.glowB, 700f, y + 18f, 700f, 14f, (110 * reveal * hot).toInt(), RenderKit.Mode.SCREEN)
-            k.additive(p, true)
-            p.color = Color.WHITE; p.alpha = (220 * reveal).toInt(); p.strokeWidth = 2f
-            canvas.drawLine(-20f, y, 1020f, y, p)
-            p.color = mix(f.c1, Color.WHITE, 0.5f); p.alpha = (110 * reveal).toInt(); p.strokeWidth = 4f
-            canvas.drawLine(-20f, y - 5f, 1020f, y - 5f, p)
-        } else {
-            k.glow(canvas, k.glowA, 500f, y, 1100f, 40f * hot, (60 * reveal).toInt(), RenderKit.Mode.INK)
-            k.glow(canvas, k.glowB, 700f, y + 14f, 700f, 10f, (90 * reveal * hot).toInt(), RenderKit.Mode.INK)
-            k.blend(p, RenderKit.Mode.INK)
-            p.color = f.c1; p.alpha = (170 * reveal).toInt(); p.strokeWidth = 1.6f
-            canvas.drawLine(-20f, y - 3f, 1020f, y - 3f, p)
-            p.color = f.c2; p.alpha = (150 * reveal).toInt(); p.strokeWidth = 1.4f
-            canvas.drawLine(-20f, y + 3f, 1020f, y + 3f, p)
-        }
-        k.reset(p)
-    }
-
-    /**
-     * A bank of clouds below the horizon. Each cloud is a cumulus mound of overlapping lobes,
-     * backlit by the horizon: far rows glow silver, near rows are dark with bright linings.
-     * Rows drift at their own speeds, far ones faster across the frame.
-     */
-    private fun clouds(canvas: Canvas, f: Frame, horizon: Float, reveal: Float) {
-        val night = f.night
-        val p = k.fill
-        val s = k.stroke
-        val rows = (3 + 3 * f.detail).toInt()
-        for (row in 0 until rows) {
-            val z = row / (rows - 1f)
-            val y = horizon + 22f + z.pow(1.4f) * (f.h - horizon) * 0.9f
-            val size = 34f + z * 120f
-            val pitch = size * 1.25f
-            val n = (1300f / pitch).toInt() + 2
-            val span = n * pitch
-            val drift = f.t * 0.44f * (6f - z * 4f) + f.shiftX(0.3f + z)
-            val light = (1f - z).pow(1.6f)
-            for (i in 0 until n) {
-                val seed = row * 97 + i
-                var x = (i * pitch + drift + fraction(seed) * size * 0.6f) % span
-                if (x < 0f) x += span
-                x -= 150f
-                val base = y + (fraction(seed + 5) - 0.5f) * size * 0.3f
-                if (x < -size * 2f || x > 1000f + size * 2f) continue
-                for (lobe in 0 until 4) {
-                    val ls = seed * 5 + lobe
-                    val r = size * (0.3f + fraction(ls + 1) * 0.45f) * (if (lobe == 1 || lobe == 2) 1.15f else 0.8f)
-                    val lx = x + (lobe - 1.5f) * size * 0.45f + (fraction(ls + 2) - 0.5f) * size * 0.35f
-                    val ly = base - r * 0.5f - (if (lobe == 1 || lobe == 2) size * 0.12f + fraction(ls + 3) * size * 0.25f else 0f)
-                    p.shader = null
-                    k.normal(p)
-                    p.color = if (night) mix(f.c0, f.c1, 0.05f + light * 0.26f) else f.c0
-                    canvas.drawCircle(lx, ly, r, p)
-                    // The silver lining along the lobe's top, facing the light.
-                    k.rect.set(lx - r, ly - r, lx + r, ly + r)
-                    k.additive(s, night)
-                    s.color = if (night) mix(f.c1, Color.WHITE, 0.6f) else f.c1
-                    s.alpha = ((if (night) 10f + light * 110f else 18f + light * 70f) * reveal).toInt()
-                    s.strokeWidth = 1f + light * 1.6f
-                    canvas.drawArc(k.rect, 225f + fraction(ls + 4) * 20f, 70f + fraction(ls + 5) * 30f, false, s)
-                    k.reset(s)
-                    if (night && light > 0.2f) {
-                        k.glow(canvas, k.glowWhite, lx, ly - r * 0.5f, r * 0.9f, r * 0.5f, (light * 40f * reveal).toInt(), RenderKit.Mode.SCREEN)
-                    } else if (!night) {
-                        // Riso clouds: paper bodies with blue ink pooled in their undersides.
-                        k.glow(canvas, k.glowA, lx, ly + r * 0.5f, r * 0.9f, r * 0.45f, (30f * reveal).toInt(), RenderKit.Mode.INK)
-                    }
-                }
-            }
-            // Horizon light scattered through the row softens the lobes into one bank.
-            if (night) k.glow(canvas, k.glowA, 520f, y - size * 0.3f, 1100f, size * 0.7f, (light * 50f * reveal).toInt(), RenderKit.Mode.SCREEN)
-        }
-        k.reset(p)
-    }
-
-    /** A ridge rising out of the clouds at lower left, rim-lit, with the figure on its crest. */
-    private fun ridge(canvas: Canvas, f: Frame) {
+    private fun aim(f: Frame) {
         val h = f.h
-        val dx = f.shiftX(1.3f)
-        if (ridgeKey != h) {
-            ridgeKey = h
-            crest.reset()
-            crest.moveTo(-90f, h * 0.9f)
-            crest.cubicTo(50f, h * 0.885f, 140f, h * 0.858f, 214f, h * 0.853f)
-            crest.cubicTo(262f, h * 0.85f, 300f, h * 0.858f, 360f, h * 0.874f)
-            crest.cubicTo(440f, h * 0.896f, 520f, h * 0.93f, 640f, h * 0.97f)
-            crest.cubicTo(700f, h * 0.99f, 760f, h * 1.0f, 800f, h * 1.02f)
-            ridge.set(crest)
-            ridge.lineTo(800f, h + 40f)
-            ridge.lineTo(-90f, h + 40f)
-            ridge.close()
-        }
-        canvas.withTranslation(dx, 0f) {
-            val p = k.fill
-            p.shader = null
-            k.normal(p)
-            p.color = if (f.night) mix(f.c0, Color.BLACK, 0.5f) else alpha(mix(f.c0, f.c1, 0.22f), 255)
-            drawPath(ridge, p)
-            val s = k.stroke
-            k.additive(s, f.night)
-            s.color = if (f.night) mix(f.c1, Color.WHITE, 0.4f) else f.c1
-            s.alpha = if (f.night) 120 else 150
-            s.strokeWidth = 1.6f
-            drawPath(crest, s)
-            k.reset(s)
-        }
-        k.figure(canvas, 238f + dx, h * 0.8515f, 22f, if (f.night) Color.BLACK else f.c1)
+        val focal = 900f
+        val distance = 470f
+        val horizon = h * 0.475f
+        val eye = distance * (h * 0.325f) / focal
+        val sway = sin(f.t * 0.13f) * f.amount
+        val bank = 0.10f + 0.62f * f.composition + 0.35f * f.variation(311) + 0.02f * sway
+        bankSin = sin(bank); bankCos = cos(bank)
+        centerX = 190f + 260f * f.variation(907)
+        centerZ = distance + RADIUS
+        crest = 2.3f + 0.10f * sin(f.t * 0.17f) * f.amount
+        camera.set(-f.shiftX(0.9f), eye * (1f + 0.0016f * f.shiftY(1f)), 0f, -f.shiftX(1f) * 0.0006f, 0f, focal, 500f, horizon + f.shiftY(0.3f))
     }
 
+    /** Raise the plain at radius [u] (0..1) and an angle given by its sine and cosine and [curl]. */
+    private fun place(u: Float, s: Float, c: Float, curl: Float) {
+        val length = RADIUS * (INNER + (1f - INNER) * u) + curl * curl * EXTRA * u * u
+        var out = length
+        climb = 0f
+        val bend = length - FLAT
+        if (curl > 0.001f && bend > 0f) {
+            val rate = curl / CURVE
+            val turn = bend * rate
+            out = FLAT + sin(turn) / rate
+            climb = (1f - cos(turn)) / rate
+        }
+        val x = -s * out
+        wx = centerX + x * bankCos
+        wy = climb + x * bankSin
+        wz = centerZ - c * out
+    }
+
+    /** How strongly the ring is curled up at angle [a]. */
+    private fun curl(a: Float) = smooth(1f - abs(a - crest) / if (a < crest) 1.7f else 2.3f)
+
+    private fun plain(canvas: Canvas, f: Frame, sheet: OrbitSheet, image: Bitmap, side: Int, reveal: Float) {
+        val sign = if (side == 0) 1f else -1f
+        for (j in 0 until ROWS) {
+            val a = PI_F + sign * rowAngle(j)
+            val s = sin(a); val c = cos(a); val curl = curl(a)
+            for (i in 0 until sheet.cols) {
+                val at = j * sheet.cols + i
+                val u = sheet.radius(i)
+                place(u, s, c, curl)
+                sheet.hidden[at] = !camera.project(wx, wy, wz, 60f)
+                if (sheet.hidden[at]) { sheet.screen[at * 2] = 0f; sheet.screen[at * 2 + 1] = 0f; sheet.colors[at] = 0; continue }
+                sheet.screen[at * 2] = camera.x
+                sheet.screen[at * 2 + 1] = camera.y
+                val haze = exp(-camera.z / 2600f)
+                val height = climb / CURVE
+                val light = (0.30f + 1.0f * haze) * (1f - 0.55f * smooth(height * 0.62f)) * reveal
+                val edge = smooth(u * 5f) * if (curl > 0f) smooth((1f - u) * (3f + 60f * (1f - curl))) else 1f
+                val v = (255f * light).toInt().coerceIn(0, 255)
+                sheet.colors[at] = alpha(Color.rgb(v, v, v), (255f * edge).toInt())
+            }
+        }
+        sheet.draw(canvas, k.fill, image, { b -> turn(f, b) }, { j -> (PI_F + sign * rowAngle(j)) / TURN }, ::warp)
+    }
+
+    private fun warp(u: Float) = u.pow(1.5f)
+    private fun rowAngle(j: Int) = PI_F * (j / (ROWS - 1f))
+    // Inner bands orbit faster, as real rings do.
+    private fun turn(f: Frame, band: Int) = -f.t * (0.012f + 0.03f * (1f - band / (BANDS - 1f)).pow(1.6f)) % 1f
+
+    /** Grains of light on the near tracks. Farther away they fade into the continuous lines. */
+    private fun beads(canvas: Canvas, f: Frame, reveal: Float) {
+        dotCounts.fill(0)
+        val tracks = (26 + 44 * f.detail).toInt()
+        for (i in 0 until tracks + WALL_TRACKS) {
+            val onWall = i >= tracks
+            val order = if (onWall) 70 + i - tracks else i * 41 % 70
+            // Every track has its own spacing, or the grains line up into a radial grid.
+            val step = 0.0098f * (1f + 0.7f * fraction(order + 333)) / (0.45f + 0.55f * f.detail)
+            val grains = (TURN / step).toInt()
+            val u = if (onWall) 1f else 0.42f + 0.57f * ((order + fraction(order * 7 + 90)) / 70f).pow(0.8f)
+            val warm = onWall || ember(u) > 0.35f || fraction(order + 611) > 0.86f
+            val inkSlot = if (warm) 2 else if (fraction(order + 71) > 0.72f) 1 else 0
+            val shift = turn(f, (u * BANDS).toInt().coerceAtMost(BANDS - 1)) * grains
+            val first = kotlin.math.floor(shift)
+            for (n in 0 until grains) {
+                val id = n - first.toInt()
+                val a = (n - 0.5f * grains + shift - first) * step
+                if (abs(a) > if (onWall) 1.3f else 2.5f) continue
+                // Dropped grains keep the rows from reading as a printed screen.
+                if (fraction(order * 613 + ((id % grains) + grains) % grains) < 0.22f) continue
+                val around = if (a < 0f) a + TURN else a
+                place(u, sin(a), cos(a), curl(around))
+                if (onWall) wy -= WALL * (0.42f + 0.16f * (order - 70))
+                if (!camera.project(wx, wy, wz, 80f)) continue
+                val x = camera.x; val y = camera.y
+                if (x < -8f || x > 1008f || y < -8f || y > f.h + 8f) continue
+                val size = camera.scale * 2.1f
+                if (size < 1.5f) continue
+                val slot = inkSlot * DOT_SIZES + ((size - 1.5f) * 1.5f).toInt().coerceIn(0, DOT_SIZES - 1)
+                val at = dotCounts[slot]
+                if (at + 2 > dots[slot].size) continue
+                dots[slot][at] = x; dots[slot][at + 1] = y
+                dotCounts[slot] = at + 2
+            }
+        }
+        val p = k.dots
+        k.additive(p, true)
+        for (slot in dots.indices) {
+            if (dotCounts[slot] == 0) continue
+            val size = slot % DOT_SIZES
+            p.color = when (slot / DOT_SIZES) {
+                0 -> mix(f.c1, Color.WHITE, 0.25f)
+                1 -> mix(f.c1, Color.WHITE, 0.8f)
+                else -> mix(f.c2, Color.WHITE, 0.15f)
+            }
+            p.alpha = ((70f + 38f * size) * reveal).toInt().coerceAtMost(255)
+            p.strokeWidth = 1.7f + size * 0.68f
+            canvas.drawPoints(dots[slot], 0, dotCounts[slot], p)
+        }
+        k.reset(p)
+    }
+
+    /** The lip nearest the viewer: the light on the plain turns white, then spills down the outer wall. */
+    private fun edge(canvas: Canvas, f: Frame, reveal: Float) {
+        val mesh = rim ?: Surface3(LIP_COLS, LIP.size).also { rim = it }
+        val breath = 1f + 0.10f * sin(f.t * 0.45f) * f.amount
+        for (j in LIP.indices) {
+            val q = LIP[j]
+            val color = when {
+                q < 0.30f -> mix(f.c1, Color.WHITE, 0.25f + q)
+                q < 0.58f -> Color.WHITE
+                q < 0.66f -> mix(f.c2, Color.WHITE, 0.55f)
+                q < 0.80f -> f.c2
+                else -> mix(f.c0, f.c2, 0.62f)
+            }
+            val cover = LIP_COVER[j]
+            for (i in 0 until LIP_COLS) {
+                val a = -1.5f + 2.35f * i / (LIP_COLS - 1f)
+                val s = sin(a); val c = cos(a)
+                if (q <= 0.5f) place(0.88f + 0.24f * q, s, c, 0f) else {
+                    val fall = (q - 0.5f) * 2f
+                    place(1f, s, c, 0f)
+                    val round = sin(minOf(fall * 5f, 1.57f))
+                    wx -= s * 6f * round; wz -= c * 6f * round
+                    wy -= WALL * fall
+                }
+                val at = j * LIP_COLS + i
+                mesh.set(i, j, wx, wy, wz)
+                // The sun side of the ring burns brightest where the walker crosses it.
+                val along = exp(-(a - 0.12f) * (a - 0.12f) * 1.1f)
+                mesh.colors[at] = alpha(color, (255f * cover * (0.25f + 0.75f * along) * smooth((0.85f - a) * 6f) * breath * reveal).toInt())
+            }
+        }
+        mesh.project(camera)
+        mesh.draw(canvas, k.fill)
+        k.reset(k.fill)
+    }
+
+    private fun walker(canvas: Canvas, f: Frame) {
+        val a = 0.30f + 0.10f * sin(f.t * 0.05f) * f.amount
+        place(0.985f, sin(a), cos(a), 0f)
+        if (!camera.project(wx, wy, wz)) return
+        val x = camera.x; val y = camera.y
+        // The light stands beyond the ring, so the shadow falls toward the viewer, over the lip.
+        orbit.shadow(canvas, x, y + 1f, -64f, 25f, 6f, 13f, 190)
+        orbit.walker(canvas, x, y + 1f, minOf(58f, f.h * 0.1f), f.t * 3.1f * smooth(f.amount * 4f), 1f, Color.BLACK)
+    }
+
+    /** A few defocused grains drift between the lens and the ring. */
+    private fun motes(canvas: Canvas, f: Frame, reveal: Float) {
+        val count = (6 + 8 * f.detail).toInt()
+        for (i in 0 until count) {
+            val near = 0.35f + 0.65f * fraction(i * 19 + 5)
+            val x = fraction(i * 31 + 17) * 1100f - 50f + sin(f.t * 0.21f + i) * 26f * f.amount + f.shiftX(1.5f + near)
+            val y = f.h * (0.80f + 0.19f * fraction(i * 13 + 7)) + cos(f.t * 0.17f + i * 2f) * 18f * f.amount + f.shiftY(1.2f + near)
+            val warm = fraction(i + 77) < 0.45f
+            bokeh.draw(canvas, k, if (warm) 1 else 0, if (warm) f.c2 else f.c1, x, y, 8f * near, 13f * near * near, (255f * reveal).toInt())
+        }
+    }
+
+    /** Ink the tracks once per palette: uneven density, two ember zones and a few hot rings. */
+    private fun ink(f: Frame): Bitmap {
+        val key = ((f.c0 * 31 + f.c1) * 31 + f.c2) * 31 + f.seed
+        ink?.let { if (inkKey == key) return it }
+        inkKey = key
+        val noise = SpaceNoise(611 + (f.seed and 1023))
+        val strip = OrbitInk(1360, 128)
+        strip.wash(f.c0) { 0.9f }
+        strip.wash(mix(f.c0, f.c1, 0.75f)) { x -> val u = x.pow(1f / 1.5f); 0.42f * smooth(noise.fractal(u * 21f, 3f) * 2.6f - 0.8f) }
+        strip.wash(f.c2) { x -> 0.20f * ember(x.pow(1f / 1.5f)) }
+        var u = 0.004f
+        var i = 0
+        while (u < 0.998f) {
+            val seed = i * 37 + 1201 + f.seed
+            val dense = smooth(noise.fractal(u * 17f, 9f) * 2.8f - 0.9f)
+            val rare = fraction(seed)
+            val hot = rare > 0.965f
+            val warm = ember(u) > fraction(seed + 5) * 0.9f + 0.1f || fraction(seed + 6) > 0.95f
+            val color = when {
+                warm -> mix(f.c2, Color.WHITE, if (hot) 0.55f else fraction(seed + 7) * 0.3f)
+                hot -> mix(f.c1, Color.WHITE, 0.85f)
+                else -> mix(f.c1, Color.WHITE, fraction(seed + 7).pow(2f) * 0.75f)
+            }
+            val level = if (hot) 1.5f else (0.12f + 0.75f * dense) * (0.25f + fraction(seed + 8).pow(2f))
+            strip.track(warp(u), 1f + fraction(seed + 9).pow(3f) * 4f + if (hot) 2f else 0f, color, level, seed, 1 + i % 4, 0.55f)
+            u += (0.0011f + 0.0052f * fraction(seed + 10)) * (1.7f - 1.1f * dense)
+            i++
+        }
+        return strip.develop().also { ink = it }
+    }
+
+    private fun ember(u: Float) = max(smooth(1f - abs(u - 0.46f) / 0.05f), smooth(1f - abs(u - 0.80f) / 0.035f))
+
+    fun release() {
+        ink = null
+        sheets = null
+        rim = null
+        bokeh.release()
+    }
+
+    private companion object {
+        const val PI_F = PI.toFloat()
+        const val TURN = 2f * PI_F
+        const val RADIUS = 1000f
+        const val INNER = 0.10f
+        const val FLAT = 420f
+        const val CURVE = 1250f
+        const val EXTRA = 3400f
+        const val BANDS = 9
+        const val CELLS = 4
+        const val ROWS = 60
+        const val LIP_COLS = 48
+        const val WALL = 74f
+        const val WALL_TRACKS = 9
+        /** Rows across the lip: up to .5 on the plain, then down the wall, with their opacity. */
+        val LIP = floatArrayOf(0f, 0.16f, 0.30f, 0.38f, 0.43f, 0.47f, 0.53f, 0.57f, 0.60f, 0.67f, 0.80f, 1f)
+        val LIP_COVER = floatArrayOf(0f, 0.10f, 0.36f, 0.62f, 0.82f, 0.94f, 1f, 1f, 1f, 0.92f, 0.60f, 0f)
+        const val DOT_SIZES = 5
+        const val DOT_INKS = 3
+    }
 }

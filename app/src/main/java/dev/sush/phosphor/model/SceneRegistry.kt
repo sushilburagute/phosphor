@@ -14,6 +14,8 @@ enum class Scene(
     RINGFALL("orbit-ringfall", "Cosmic"),
     FIRST_LIGHT("orbit-first-light", "Cosmic"),
     NEBULA("orbit-nebula", "Cosmic"),
+    EVENT_HORIZON("orbit-event-horizon", "Cosmic", "Cloud height"),
+    SKYLINE("orbit-skyline", "Cosmic", "City lights"),
     VEIL("aurora-veil", "Atmospheric"),
     SOLSTICE("aurora-solstice", "Atmospheric", "Sun height", "Terraces shift between rose and amber.", true, true),
     SIGNAL("ascii-signal", "Digital"),

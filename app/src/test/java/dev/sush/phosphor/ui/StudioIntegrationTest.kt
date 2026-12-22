@@ -26,7 +26,7 @@ class StudioIntegrationTest {
     private val settings = WallpaperSettings(seed = 441, touch = true, weather = true,
         studioLayers = 7, seasonal = true, solarLighting = true, chargingGlow = true, gpuEffects = true,
         adaptiveContrast = true, batteryReactive = true, depth = .75f, photoDepth = true,
-        lighting = Lighting.DAYLIGHT, playback = Playback.SETTLE, shadeTop = .2f, shadeBottom = .4f)
+        lighting = Lighting.DAYLIGHT, playback = Playback.SETTLE, shadeTop = .2f, shadeBottom = .4f, shadeWidgets = .6f)
     private val look = SavedLook("1", "Night rain", settings)
 
     @Test fun backupRestoresNewIdsWithoutFollowingPaths() {
@@ -71,7 +71,7 @@ class StudioIntegrationTest {
         LookArchive.write(bytes, removed + look, "")
         val restored = LookArchive.read(context, bytes.toByteArray().inputStream()).first
         assertEquals(settings, restored.single().settings)
-        assertEquals(21, WallpaperCatalog.presets.count { it.kind != WallpaperKind.IMAGE })
+        assertEquals(23, WallpaperCatalog.presets.count { it.kind != WallpaperKind.IMAGE })
         assertTrue(WallpaperCatalog.presets.none { it.id in WallpaperCatalog.retired })
     }
 
@@ -130,6 +130,7 @@ class StudioIntegrationTest {
         assertTrue(base.sameAs(draw(original)))
         assertFalse(base.sameAs(draw(original.copy(weather = true))))
         assertFalse(base.sameAs(draw(original.copy(shadeTop = 1f))))
+        assertFalse(base.sameAs(draw(original.copy(shadeWidgets = 1f))))
         val now = android.os.SystemClock.uptimeMillis()
         renderer.effects.ripple(.5f, .5f, now)
         assertTrue(renderer.effects.moving(now))

@@ -23,6 +23,7 @@ internal class StudioEffects {
     private var edgeHeight = 0f
     private var top: Shader? = null
     private var bottom: Shader? = null
+    private var middle: Shader? = null
     private var minute = -1L
     private var tint = 0
     private var localTint = 0
@@ -127,11 +128,14 @@ internal class StudioEffects {
         // Estimate the light available to compete with text from the palette. No readback
         // of the surface, launcher contents or widget positions is necessary.
         val scrim = if (s.adaptiveContrast) .18f + .38f * Color.luminance(accent) else 0f
-        if (s.shadeTop == 0f && s.shadeBottom == 0f && scrim == 0f) return
+        if (s.shadeTop == 0f && s.shadeBottom == 0f && s.shadeWidgets == 0f && scrim == 0f) return
         if (edgeHeight != h) {
             edgeHeight = h
             top = LinearGradient(0f, 0f, 0f, h * .4f, Color.BLACK, 0, Shader.TileMode.CLAMP)
             bottom = LinearGradient(0f, h, 0f, h * .6f, Color.BLACK, 0, Shader.TileMode.CLAMP)
+            // Even over the widget rows, then feathered into the clock and dock.
+            middle = LinearGradient(0f, h * WIDGETS_TOP, 0f, h * WIDGETS_BOTTOM, intArrayOf(0, Color.BLACK, Color.BLACK, 0),
+                floatArrayOf(0f, .2f, .8f, 1f), Shader.TileMode.CLAMP)
         }
         brush.style = Paint.Style.FILL
         brush.shader = top
@@ -140,7 +144,17 @@ internal class StudioEffects {
         brush.shader = bottom
         brush.alpha = (230 * max(s.shadeBottom, scrim)).toInt()
         canvas.drawRect(0f, h * .6f, 1000f, h, brush)
+        if (s.shadeWidgets > 0f) {
+            brush.shader = middle
+            brush.alpha = (230 * s.shadeWidgets.coerceAtMost(1f)).toInt()
+            canvas.drawRect(0f, h * WIDGETS_TOP, 1000f, h * WIDGETS_BOTTOM, brush)
+        }
         brush.shader = null
+    }
+
+    private companion object {
+        const val WIDGETS_TOP = .18f
+        const val WIDGETS_BOTTOM = .88f
     }
 }
 
