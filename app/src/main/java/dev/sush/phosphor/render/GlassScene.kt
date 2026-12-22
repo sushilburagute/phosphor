@@ -54,9 +54,8 @@ internal class GlassScene(private val k: RenderKit) {
     private var barRadius = 1f
     private var unit = 1f
 
-    /** [lenses] belonged to a retired scene and is ignored. */
     @Suppress("UNUSED_PARAMETER")
-    fun draw(canvas: Canvas, f: Frame, lenses: Boolean) {
+    fun draw(canvas: Canvas, f: Frame) {
         split(f.c0, ground); split(f.c1, warm); split(f.c2, cool)
         split(mix(f.c1, Color.WHITE, 0.6f), core)
         val nextRows = (f.h / 20f).toInt().coerceIn(24, 110)

@@ -176,7 +176,7 @@ class WallpaperRenderer {
                     Scene.VEIL, Scene.SOLSTICE -> aurora.draw(canvas, f, scene == Scene.SOLSTICE)
                     Scene.SIGNAL, Scene.ECHO -> ascii.draw(canvas, f, terminal = scene == Scene.ECHO)
                     Scene.DAYBREAK, Scene.TIDE -> gradient.draw(canvas, f, scene == Scene.TIDE)
-                    Scene.PRISM -> glass.draw(canvas, f, lenses = false)
+                    Scene.PRISM -> glass.draw(canvas, f)
                     Scene.BLOOM -> sea.jellies(canvas, f)
                     Scene.SATIN, Scene.BASALT, Scene.PIXELS -> texture.draw(canvas, f, scene)
                     Scene.PHOTO -> drawImage(canvas, f, settings, detailScale)
