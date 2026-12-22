@@ -55,6 +55,7 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
     private val sea = Underwater(kit)
     private val material = MaterialStudies(kit)
     private val weave = SilkStudies(kit)
+    private val bokeh = Bokeh()
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val rect = RectF()
@@ -303,19 +304,22 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         return (view * 0.5f - image * coordinate).coerceIn(farEdge, -travel)
     }
 
+    /** Lights at different distances: sharp near the focal plane, wide and faint in front of it. */
     private fun motes(canvas: Canvas, f: Frame, count: Int, color: Int) {
-        paint.shader = null
         for (i in 0 until count) {
+            val near = fraction(i * 53 + 907).let { it * it }
             val x0 = fraction(i * 17 + 101) * 1100f - 50f
             val y0 = fraction(i * 31 + 503) * (f.h + 100f) - 50f
-            val x = x0 + sin(f.t * 0.33f + i * 0.83f) * 48f * f.amount + f.shiftX(1.6f)
-            val y = ((y0 + 70f - f.t * 14f * f.amount) % (f.h + 140f) + f.h + 140f) % (f.h + 140f) - 70f +
-                cos(f.t * 0.27f + i * 1.37f) * 45f * f.amount + f.shiftY(1.6f)
-            paint.color = mix(color, Color.WHITE, fraction(i + 200))
-            paint.alpha = ((75f + fraction(i + 430) * 140f) * 0.35f).toInt()
-            canvas.drawCircle(x, y, 0.8f + fraction(i + 810) * 2.4f, paint)
+            val pace = 0.6f + 1.5f * near
+            val x = x0 + sin(f.t * 0.33f + i * 0.83f) * 48f * f.amount * pace + f.shiftX(0.7f + 2.1f * near)
+            val y = ((y0 + 70f - f.t * 14f * f.amount * pace) % (f.h + 140f) + f.h + 140f) % (f.h + 140f) - 70f +
+                cos(f.t * 0.27f + i * 1.37f) * 45f * f.amount + f.shiftY(0.7f + 2.1f * near)
+            val twinkle = 0.8f + 0.2f * sin(f.t * 0.9f + i * 2.1f)
+            val slot = i and 3
+            bokeh.draw(canvas, kit, slot, mix(color, Color.WHITE, slot * 0.25f), x, y,
+                1.1f + 2f * fraction(i + 810) + 3f * near, 30f * max(0f, near - 0.22f),
+                ((40f + 90f * fraction(i + 430) + 190f * near) * twinkle).toInt())
         }
-        paint.alpha = 255
     }
 
     private fun loadImage(path: String?) {
@@ -390,6 +394,7 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         sea.release()
         material.release()
         weave.release()
+        bokeh.release()
         kit.release()
         veilTop = null
         veilBottom = null
