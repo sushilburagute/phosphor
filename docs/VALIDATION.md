@@ -4,6 +4,16 @@
 
 This file preserves results reported for earlier commits and branches. Counts, warnings, APK sizes, and screenshots describe those builds, not necessarily the current checkout. Re-run the [standard checks](TESTING.md#standard-checks) to validate a new change; do not infer physical-device coverage from JVM tests or earlier emulator checks.
 
+## 3D scenes on a GPU canvas
+
+On 2026-12-22 a temporary instrumented test drew all 23 procedural scenes through `HardwareRenderer` at 1440 × 3120 on an Android 16 emulator with host RTX graphics. The build was non-debuggable and compiled with `speed`. Values are medians of 20 frames; first frame includes one-time relief bakes.
+
+- Recording plus GPU time was 1–24 ms per frame. Ringlight city (24 ms), Bioluminescence (16 ms) and Long exposure (14 ms) were the heaviest. All fit the 33.3 ms budget at 30 fps; Ringlight city does not fit 60 fps.
+- First frames took 11–230 ms. Long exposure (230 ms), Basalt (180 ms), Starfall (165 ms) and Veil nebula (160 ms) were the slowest.
+- GPU and software output differed by 0.1–1.8 levels out of 255 on average. The Starfall, Solstice and Basalt shader passes also drew over the new artwork.
+
+An emulator with a desktop GPU does not predict phone frame times, heat or battery use. No physical device was tested, and neither were the flat-cell mesh fallbacks for hardware canvases on Android 8.1 and 9.
+
 ## Studio integration on 2026-12-12
 
 - On Windows with Android SDK 36, the full JVM run with PHOSPHOR_PREVIEWS=1 and PHOSPHOR_REEL=1 passed 143 tests with no skips. This includes a Basalt QR fixture from the web encoder. The five-scene README animation decodes as 40 frames at 759 × 360.
