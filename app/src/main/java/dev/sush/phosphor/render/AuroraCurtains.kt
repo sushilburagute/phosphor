@@ -39,13 +39,13 @@ internal class AuroraCurtains(private val k: RenderKit) {
     private val sheets = arrayOf(
         // Behind the mountains: a low arc along the horizon.
         Sheet(floatArrayOf(-4.6f, 6.4f, -2.8f, 7.6f, -0.9f, 8.6f, 1.0f, 8.0f, 2.7f, 6.6f, 4.4f, 5.4f),
-            260, 0.80f, 1.5f, 1.25f, 1.1f, 0.30f, 2.1f),
-        Sheet(main, 520, 0.44f, 3.0f, 1.75f, 1.05f, 0.42f, 0.4f),
-        Sheet(main, 400, 0.44f, 3.0f, 1.95f, 0.62f, 0.42f, 0.4f, 0.050f),
-        Sheet(main, 400, 0.44f, 3.0f, 1.55f, 0.55f, 0.42f, 0.4f, -0.055f),
+            170, 0.80f, 1.5f, 1.25f, 1.1f, 0.30f, 2.1f),
+        Sheet(main, 380, 0.44f, 3.0f, 1.75f, 1.05f, 0.42f, 0.4f),
+        Sheet(main, 230, 0.44f, 3.0f, 1.95f, 0.62f, 0.42f, 0.4f, 0.050f),
+        Sheet(main, 230, 0.44f, 3.0f, 1.55f, 0.55f, 0.42f, 0.4f, -0.055f),
         // The nearest one climbs steeply from the west until it is overhead.
         Sheet(floatArrayOf(-2.1f, 3.3f, -1.15f, 2.15f, -0.72f, 1.55f, -0.3f, 1.16f, 0.12f, 0.86f, 0.5f, 0.62f),
-            280, 0.17f, 5.0f, 1.25f, 0.55f, 0.36f, 4.0f),
+            170, 0.17f, 5.0f, 1.25f, 0.55f, 0.36f, 4.0f),
     )
     private val camera = Camera3()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -159,19 +159,22 @@ internal class AuroraCurtains(private val k: RenderKit) {
             val ray = (0.18f + 1.0f * fine * fine) * (0.50f + 0.60f * finer)
             // The hem flares and dims along its length instead of running on like a wire.
             val flare = 0.25f + 1.15f * smooth(noise.sample(r * 2.6f - t * 0.33f + index, t * 0.24f + 7f) * 1.5f - 0.3f)
-            val lit = smooth((patch - 0.16f) / 0.5f)
+            val lit = smooth((patch - 0.20f) / 0.42f)
             val ends = smooth(u * 9f) * smooth((1f - u) * 7f)
             val wake = smooth((reveal * 1.6f - abs(u - 0.5f)) * 3f)
             // Air dims the far end of a sheet.
             val air = 1f / (1f + z * 0.075f)
-            val power = s.strength * (0.12f + 0.88f * lit) * ends * wake * air * edge * (0.75f + 0.25f * f.amount)
+            val power = s.strength * (0.03f + 0.97f * lit) * ends * wake * air * edge * (0.75f + 0.25f * f.amount)
             val tall = s.tall * (0.40f + 0.42f * broad + 0.34f * fine) * (0.55f + 0.45f * lit) * (0.35f + 0.65f * wake)
             val hem = 1f + 0.035f * sin(r * pitch * 0.6f + t * 0.4f)
             val wide = if (lastX.isNaN()) seen else (abs(camera.x - lastX) + seen) * 0.5f
             lastX = camera.x
+            // Drop stretches too dark to see; they would only cost fill.
+            val dark = power < 0.022f
             for (row in 0 until ROWS) {
                 val v = RISE[row]
                 val at = row * cols + j
+                if (dark) { mesh.hidden[at] = true; continue }
                 // Field lines lean a little, all the same way.
                 val up = hem + v * tall
                 if (!camera.project(x + 0.10f * v * tall, up, z, 0.05f)) { mesh.hidden[at] = true; continue }
@@ -194,21 +197,27 @@ internal class AuroraCurtains(private val k: RenderKit) {
     private fun splat(mesh: Surface3, j: Int, cols: Int, wide: Float) {
         val cellW = 1000f / SKY_COLS
         val cellH = shore / SKY_ROWS
-        val share = (wide / cellW).coerceAtMost(1f)
+        // A column wider than a cell covers several of them.
+        val span = (wide / cellW).coerceIn(1f, 6f)
+        val share = (wide / cellW).coerceAtMost(6f) / span
         for (row in 1 until ROWS - 1) {
             val a = row * cols + j; val b = a + cols
             if (mesh.hidden[a] || mesh.hidden[b]) continue
             val y0 = mesh.screen[a * 2 + 1]; val y1 = mesh.screen[b * 2 + 1]
-            val col = floor((mesh.screen[a * 2] + mesh.screen[b * 2]) * 0.5f / cellW).toInt()
-            if (col !in 0 until SKY_COLS || y0 <= 0f || y1 >= shore) continue
+            val center = (mesh.screen[a * 2] + mesh.screen[b * 2]) * 0.5f / cellW
+            val from = floor(center - span * 0.5f + 0.5f).toInt().coerceAtLeast(0)
+            val to = floor(center + span * 0.5f - 0.5f).toInt().coerceAtMost(SKY_COLS - 1)
+            if (from > to || y0 <= 0f || y1 >= shore) continue
             val first = (y1.coerceAtLeast(0f) / cellH).toInt(); val last = (y0 / cellH).toInt().coerceAtMost(SKY_ROWS - 1)
             val tint = (RISE[row] + RISE[row + 1]) * 0.5f
             val rowShare = ((y0 - y1) / cellH).coerceIn(0.05f, 1f)
             for (r in first..last) {
                 val u = ((y0 - (r + 0.5f) * cellH) / (y0 - y1).coerceAtLeast(1f)).coerceIn(0f, 1f)
                 val v = (mesh.pz[a] + (mesh.pz[b] - mesh.pz[a]) * u) * share * rowShare
-                low[r * SKY_COLS + col] += v * (1f - tint)
-                high[r * SKY_COLS + col] += v * tint
+                for (col in from..to) {
+                    low[r * SKY_COLS + col] += v * (1f - tint)
+                    high[r * SKY_COLS + col] += v * tint
+                }
             }
         }
     }
@@ -242,7 +251,7 @@ internal class AuroraCurtains(private val k: RenderKit) {
         const val SKY_COLS = 100
         const val SKY_ROWS = 96
         const val LOOK_UP = 25f * PI.toFloat() / 180f
-        private const val MAX_COLS = 620
+        private const val MAX_COLS = 380
         /** Height above the hem as a share of the ray, and the light there. */
         private val RISE = floatArrayOf(-0.034f, -0.012f, 0.004f, 0.030f, 0.085f, 0.18f, 0.31f, 0.47f, 0.65f, 0.84f, 1f)
         private val GLOW = floatArrayOf(0f, 0.20f, 0.72f, 0.56f, 0.32f, 0.20f, 0.155f, 0.145f, 0.130f, 0.060f, 0f)

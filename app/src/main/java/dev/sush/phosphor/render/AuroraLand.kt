@@ -62,7 +62,7 @@ internal class AuroraLand(private val k: RenderKit, private val curtains: Aurora
             val b = Color.blue(top) + (Color.blue(glow) - Color.blue(top)) * low
             for (col in 0 until cols) {
                 val at = row * cols + col
-                val a = softLow[at] * 0.62f; val c = softHigh[at] * 0.62f
+                val a = softLow[at] * 0.42f; val c = softHigh[at] * 0.42f
                 val dither = fraction(at * 7 + 3) - 0.5f
                 air.pixels[at] = rgb(r + Color.red(f.c1) * a + Color.red(f.c2) * c + dither,
                     g + Color.green(f.c1) * a + Color.green(f.c2) * c + dither,
@@ -91,7 +91,7 @@ internal class AuroraLand(private val k: RenderKit, private val curtains: Aurora
                 }
             }
             val strength = sum / weight * 4f / AuroraCurtains.SKY_ROWS
-            terrain.light(lamp, (strength * strength * 52f).let { it / (1f + 0.55f * it) } * f.reveal, mix(mix(f.c1, f.c2, 0.15f), Color.WHITE, 0.30f))
+            terrain.light(lamp, (strength * strength * 42f).let { it / (1f + 0.55f * it) } * f.reveal, mix(mix(f.c1, f.c2, 0.15f), Color.WHITE, 0.30f))
         }
     }
 

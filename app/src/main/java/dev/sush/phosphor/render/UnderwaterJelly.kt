@@ -164,8 +164,8 @@ internal class UnderwaterJelly(private val k: RenderKit) {
                 val h = max(0f, nx * -0.30f + ny * 0.62f + nz * -0.72f)
                 val gloss = (h * h * h).let { it * it * it }.let { it * it }
                 val ripple = 0.5f + 0.5f * lobe
-                val skinLight = 0.03f + 0.60f * rim + 0.17f * key * key + 0.05f * crown + 0.08f * ripple * smooth(v * 2f) + 0.12f * sweep
-                val insideLight = 0.15f * smooth(v * 1.6f) + 0.38f * rim + 0.05f * crown + 0.11f * ripple * v + 0.12f * sweep
+                val skinLight = 0.015f + 0.60f * rim + 0.13f * key * key + 0.03f * crown + 0.07f * ripple * smooth(v * 2f) + 0.12f * sweep
+                val insideLight = 0.12f * smooth(v * 1.6f) + 0.36f * rim + 0.04f * crown + 0.10f * ripple * v + 0.12f * sweep
                 val light = insideLight + (skinLight - insideLight) * outer
                 val white = 0.05f * rim + (0.32f * gloss + 0.24f * rim * rim + 0.10f * edge) * outer
                 val body = 0.42f + 0.2f * rim - 0.26f * outer
@@ -239,7 +239,7 @@ internal class UnderwaterJelly(private val k: RenderKit) {
         turn(0f, 0.34f + 0.14f * c, 0f)
         project(ox, oy, oz)
         val flash = 0.72f + 0.28f * c
-        k.glow(canvas, k.glowWhite, sx, sy, ss * 0.40f, ss * 0.30f, (48f * clear * flash).toInt(), RenderKit.Mode.ADD)
+        k.glow(canvas, k.glowWhite, sx, sy, ss * 0.40f, ss * 0.30f, (38f * clear * flash).toInt(), RenderKit.Mode.ADD)
         k.additive(pen, true)
         for (o in 0 until 4) {
             val around = o * PI.toFloat() / 2f + 0.5f + p.id
@@ -362,7 +362,7 @@ internal class UnderwaterJelly(private val k: RenderKit) {
                 val wide = scale * (0.05f + 0.20f * smooth(u * 4f)) * (1f - u * u * 0.92f) * open
                 val run = u - (pace - kotlin.math.floor(pace)) * 1.3f + 0.15f
                 val pulse = exp(-run * run * 120f)
-                val fall = (1f - smooth((u - 0.45f) / 0.55f)) * smooth(u * 6f + 0.3f)
+                val fall = (1f - smooth((u - 0.45f) / 0.55f)) * (0.35f + 0.65f * smooth(u * 2.6f))
                 val at = j * stride + n * ARM_COLS
                 for (i in 0 until ARM_COLS) {
                     val e = (i * 2f / (ARM_COLS - 2) - 1f).coerceAtMost(1f)
@@ -377,7 +377,7 @@ internal class UnderwaterJelly(private val k: RenderKit) {
                     if (side > 0.99f) { mesh.colors[o] = 0; continue }
                     val lip = smooth((side - 0.28f) / 0.35f)
                     val shade = 0.5f + 0.5f * sin(twist + e * 1.3f + frill * 5f)
-                    val light = (0.08f + 0.16f * shade + 0.40f * lip * (0.55f + frill * 1.6f).coerceIn(0f, 1f)) * fall
+                    val light = (0.08f + 0.13f * shade + 0.34f * lip * (0.55f + frill * 1.6f).coerceIn(0f, 1f)) * fall
                     val white = (0.14f * lip * shade + 0.30f * pulse * lip) * fall
                     val hue = (0.85f - 0.7f * u - 0.2f * lip).coerceIn(0f, 1f)
                     mesh.colors[o] = ink(

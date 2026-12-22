@@ -30,7 +30,7 @@ internal class Underwater(private val k: RenderKit) {
         Place(0.83f, 0.265f, 88f, -0.38f, -0.35f, 0.26f, 0.62f, 0.42f, true),
         Place(0.93f, 0.560f, 56f, -0.25f, 0.42f, 0.33f, 0.35f, 0.60f, false),
         Place(0.185f, 0.640f, 132f, -0.30f, 0.34f, 0.24f, 0.45f, 0.14f, true),
-        Place(0.535f, 0.452f, 262f, 0.30f, 0.30f, 0.19f, 0.12f, 0f, false),
+        Place(0.535f, 0.455f, 250f, 0.30f, 0.30f, 0.19f, 0.12f, 0f, false),
         Place(1.02f, 0.790f, 330f, -0.55f, -0.30f, 0.16f, 0.80f, 0f, true),
     )
     private val poses = Array(places.size) { JellyPose() }
@@ -90,8 +90,8 @@ internal class Underwater(private val k: RenderKit) {
         val h = (w * f.h / 1000f).roundToInt().coerceIn(40, 200)
         backdrop.ensure(w, h)
         val t = f.t * f.amount
-        val top = mix(f.c0, f.c1, 0.20f)
-        val deep = mix(f.c0, Color.BLACK, 0.45f)
+        val top = mix(f.c0, f.c1, 0.11f)
+        val deep = mix(f.c0, Color.BLACK, 0.80f)
         val r0 = Color.red(deep).toFloat(); val g0 = Color.green(deep).toFloat(); val b0 = Color.blue(deep).toFloat()
         val r1 = Color.red(top) - r0; val g1 = Color.green(top) - g0; val b1 = Color.blue(top) - b0
         val ra = Color.red(f.c1).toFloat(); val ga = Color.green(f.c1).toFloat(); val ba = Color.blue(f.c1).toFloat()
@@ -109,7 +109,7 @@ internal class Underwater(private val k: RenderKit) {
                 val beams = (0.5f + 0.5f * sin(a * 17f + t * 0.16f)) * (0.55f + 0.45f * sin(a * 41f - t * 0.23f + 1f)) +
                     0.35f * (0.5f + 0.5f * sin(a * 73f + t * 0.31f))
                 val across = exp(-a * a * 2.6f)
-                val shaft = beams * across * fall * smooth(v * 3.2f + 0.35f) * 0.19f
+                val shaft = beams * across * fall * smooth(v * 3.2f + 0.35f) * 0.15f
                 val base = fall * (0.35f + 0.65f * across)
                 var halo = 0f; var warm = 0f
                 for (i in 0 until CLOSE) {
@@ -119,8 +119,8 @@ internal class Underwater(private val k: RenderKit) {
                     val g = p.glow * (1f - p.fog * 0.6f) / (1f + (dx * dx + dy * dy) * 1.15f).let { it * it }
                     if (places[i].swap) warm += g else halo += g
                 }
-                halo = halo * 0.17f + shaft * reveal
-                warm *= 0.17f
+                halo = halo * 0.13f + shaft * reveal
+                warm *= 0.13f
                 val dither = fraction(row * 131 + col * 7) - 0.5f
                 val r = r0 + r1 * base + ra * halo + Color.red(f.c2) * warm + dither
                 val g = g0 + g1 * base + ga * halo + Color.green(f.c2) * warm + dither
