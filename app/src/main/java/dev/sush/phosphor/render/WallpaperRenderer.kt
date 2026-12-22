@@ -39,13 +39,13 @@ import kotlin.math.sin
  * [LEGIBILITY_TOP] and [LEGIBILITY_BOTTOM] add a soft veil of
  * ground color in those zones; the renderer tests measure label contrast for every preset.
  */
-class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
+class WallpaperRenderer {
     internal val effects = StudioEffects()
     private val kit = RenderKit()
     private val shaders = SceneShaders()
     private val frame = Frame()
     private val halftone = Halftone()
-    private val orbit = OrbitScene(kit, cacheOrbitBands)
+    private val orbit = OrbitScene(kit)
     private val aurora = AuroraScene(kit)
     private val ascii = AsciiScene(kit)
     private val gradient = GradientScene(kit)

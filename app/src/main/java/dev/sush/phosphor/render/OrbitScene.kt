@@ -15,7 +15,7 @@ import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
 
-internal class OrbitScene(k: RenderKit, @Suppress("UNUSED_PARAMETER") cacheBands: Boolean) {
+internal class OrbitScene(k: RenderKit) {
     private val kit = OrbitKit(k)
     private val exposure = OrbitExposure(kit)
     private val threshold = OrbitThreshold(kit)

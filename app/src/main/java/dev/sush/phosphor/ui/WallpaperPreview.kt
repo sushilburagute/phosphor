@@ -62,7 +62,7 @@ fun WallpaperPreview(
 }
 
 internal open class PreviewView(context: Context) : View(context) {
-    private val renderer = WallpaperRenderer(cacheOrbitBands = true)
+    private val renderer = WallpaperRenderer()
     private val power = context.getSystemService(PowerManager::class.java)
     private var screenInteractive = power.isInteractive
     private var systemSaver = power.isPowerSaveMode

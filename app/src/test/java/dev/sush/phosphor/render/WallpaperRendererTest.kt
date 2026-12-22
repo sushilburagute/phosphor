@@ -594,8 +594,8 @@ class WallpaperRendererTest {
     }
 
     @Test
-    fun cachedOrbitalBandsMoveAndRebuildAfterRelease() {
-        val renderer = WallpaperRenderer(cacheOrbitBands = true)
+    fun bakedOrbitScenesMoveAndRebuildAfterRelease() {
+        val renderer = WallpaperRenderer()
         val settings = WallpaperSettings(parallax = false)
         val first = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val next = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)

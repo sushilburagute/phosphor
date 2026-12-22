@@ -40,7 +40,7 @@ class PhosphorWallpaperService : WallpaperService() {
     /** Each engine owns its renderer: the picker and the active wallpaper can coexist. */
     private inner class PhosphorEngine : Engine() {
         private val handler = Handler(Looper.getMainLooper())
-        private val renderer = WallpaperRenderer(cacheOrbitBands = true)
+        private val renderer = WallpaperRenderer()
         private val quality = LiveRenderQuality()
         private val store = SettingsStore(this@PhosphorWallpaperService)
         private val powerManager = getSystemService(PowerManager::class.java)
