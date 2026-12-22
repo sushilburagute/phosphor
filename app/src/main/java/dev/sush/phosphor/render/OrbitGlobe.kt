@@ -2,7 +2,6 @@ package dev.sush.phosphor.render
 
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import dev.sush.phosphor.render.RenderKit.Companion.alpha
 import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.mix
@@ -224,7 +223,7 @@ internal class OrbitGlobe {
             }
             val bendX = noise.fractal(x * 0.9f + 40f, y * 0.8f + 9f) - 0.5f
             val px = x * 0.97f - y * 0.24f + bendX * 0.8f; val py = x * 0.24f + y * 0.97f
-            val field = noise.fractal(px * 1.4f + 3f, py * 1.0f)
+            val field = noise.sample(px * 1.4f + 3f, py) * 0.62f + noise.sample(px * 3.1f, py * 2.3f + 8f) * 0.38f
             val streaks = noise.fractal(px * 5.6f, py * 1.5f + 20f)
             val cells = noise.fractal(px * 13.7f + bendX * 3f, py * 8.3f + 31f)
             return smooth((field * 0.40f + streaks * 0.36f + cells * 0.24f - 0.455f) * 4.6f)

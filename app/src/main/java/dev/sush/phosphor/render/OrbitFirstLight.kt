@@ -13,6 +13,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /** An orbital sunrise over a turning Earth, seen through the full depth of its atmosphere. */
@@ -141,6 +142,9 @@ internal class OrbitFirstLight(private val orbit: OrbitKit) {
         val tilt = a / RADIANS + 90f - 17f
         // The sun's side of the craft, in its own turned frame.
         val side = if ((sunX - cx) * cos(tilt * RADIANS) + (sunY - cy) * sin(tilt * RADIANS) >= 0f) 1f else -1f
+        // Away from the glow the craft drops into shadow and only blocks stars.
+        val away = (hypot(sunX - cx, sunY - cy) / 330f).coerceAtMost(2.5f)
+        val gleam = light * exp(-away * away)
         val p = k.stroke
         canvas.withTranslation(cx, cy) {
             rotate(tilt)
@@ -149,14 +153,14 @@ internal class OrbitFirstLight(private val orbit: OrbitKit) {
             k.fill.color = mix(mix(f.c0, f.c1, 0.10f), Color.BLACK, 0.35f)
             drawPath(craft, k.fill)
             p.color = mix(f.c1, Color.WHITE, 0.25f)
-            p.alpha = (105 * light).toInt()
+            p.alpha = (130 * gleam).toInt()
             p.strokeWidth = 0.7f
             for (wing in WINGS) for (rib in 1..3) {
                 val at = wing + rib * 6.5f
                 drawLine(at + 1.4f, -5.2f, at - 1.4f, 5.2f, p)
             }
             p.color = mix(f.c2, Color.WHITE, 0.55f)
-            p.alpha = (235 * light).toInt()
+            p.alpha = (255 * gleam).toInt()
             p.strokeWidth = 1.1f
             drawLine(side * 5f, -8.5f, side * 5f, 9f, p)
             drawLine(-34f + 1.4f, 5.6f, -8.5f, 5.6f, p)
