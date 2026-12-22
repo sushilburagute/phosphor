@@ -105,10 +105,11 @@ internal class TexturePixelWeave {
             val o = tile * 24
             val cell = pitch * 0.53f
             val face = pitch * (0.24f + 0.2f * smooth(level * 2.2f))
-            corners(o, x, y, ux * cell, uy * cell, vx * cell, vy * cell)
-            corners(o + 8, x, y, ux * face, uy * face, vx * face, vy * face)
             // Feather about one pixel in screen space; a mesh has no antialiasing of its own.
             val lu = 1.1f / max(0.12f, sqrt(ux * ux + uy * uy)); val lv = 1.1f / max(0.12f, sqrt(vx * vx + vy * vy))
+            // Backing cells overlap by the same amount, so nothing behind shows through a steep fold.
+            corners(o, x, y, ux * (cell + lu), uy * (cell + lu), vx * cell, vy * cell)
+            corners(o + 8, x, y, ux * face, uy * face, vx * face, vy * face)
             corners(o + 16, x, y, ux * (face + lu), uy * (face + lu), vx * (face + lv), vy * (face + lv))
             val c = tile * 12
             val shade = ramp[(level * 0.2f * (RAMP - 1)).toInt()]
