@@ -123,8 +123,10 @@ internal class OrbitExposure(private val orbit: OrbitKit) {
         val count = (140 + 260 * f.detail).toInt()
         val spin = f.t * SKY_RATE * PI_F / 180f
         for (i in 0 until count) {
-            val seed = (i * TRAILS / count) * 31 + 157 + f.seed
-            val u = (i + fraction(seed + 11)) / count
+            // Lower detail drops trails but leaves the others where they were.
+            val id = i * TRAILS / count
+            val seed = id * 31 + 157 + f.seed
+            val u = (id + fraction(seed + 11)) / TRAILS
             val polar = 0.012f + 1.14f * u.pow(1.15f)
             val sweep = 0.45f + 2.2f * fraction(seed + 1)
             val start = fraction(seed) * TURN + spin

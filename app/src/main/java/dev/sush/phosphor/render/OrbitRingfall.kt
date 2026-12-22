@@ -35,7 +35,7 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
     private var wx = 0f; private var wy = 0f; private var wz = 0f; private var climb = 0f
     private var centerX = 0f; private var centerZ = 0f
     private var bankSin = 0f; private var bankCos = 1f
-    private var crest = 0f; private var reach = 1f
+    private var crest = 0f
 
     fun draw(canvas: Canvas, f: Frame) {
         val h = f.h
@@ -67,7 +67,6 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
         centerX = 190f + 260f * f.variation(907)
         centerZ = distance + RADIUS
         crest = 2.3f + 0.10f * sin(f.t * 0.17f) * f.amount
-        reach = 1f
         camera.set(-f.shiftX(0.9f), eye * (1f + 0.0016f * f.shiftY(1f)), 0f, -f.shiftX(1f) * 0.0006f, 0f, focal, 500f, horizon + f.shiftY(0.3f))
     }
 
