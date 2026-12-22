@@ -46,7 +46,7 @@ internal class TextureHalftone {
         }
         pose(f)
         light(f)
-        val step = 22f * 2f.pow(1.7f * f.composition)
+        val step = 15.5f * 2f.pow(1.9f * f.composition) * (f.h / 1300f).coerceIn(0.62f, 1f)
         val reveal = smooth(f.reveal)
         counts.fill(0)
         screen(f, 0, key, 0.262f, step, reveal)
@@ -55,7 +55,7 @@ internal class TextureHalftone {
             if (counts[b] == 0) continue
             val level = (b % SIZES + 1f) / SIZES
             val tint = if (b < SIZES) f.c1 else f.c2
-            ink.color = mix(mix(f.c0, tint, 0.30f + 0.76f * level), Color.WHITE, (level - 0.72f) * 0.75f)
+            ink.color = mix(mix(f.c0, tint, 0.26f + 0.78f * level * sqrt(level)), Color.WHITE, (level - 0.72f) * 0.75f)
             ink.strokeWidth = level * MAX_DOT * step
             ink.xfermode = if (b < SIZES) null else overprint
             canvas.drawPoints(dots[b], 0, counts[b], ink)
@@ -65,18 +65,18 @@ internal class TextureHalftone {
 
     private fun pose(f: Frame) {
         val t = f.t * f.amount * 0.4f
-        val scale = (f.h / 1750f).coerceIn(0.36f, 1f)
+        val scale = (f.h / 1750f).coerceIn(0.43f, 1f)
         val wide = ((1250f - f.h) / 800f).coerceIn(0f, 1f)
-        ringR = 335f * scale; tube = 142f * scale; ballR = 250f * scale
+        ringR = 345f * scale; tube = 150f * scale; ballR = 245f * scale
         ringX = 560f + 130f * wide + 80f * f.variation(5) + 26f * sin(t * 0.7f)
-        ringY = f.h * (0.465f + 0.05f * f.variation(9)) + 20f * scale * sin(t * 0.9f + 1f)
+        ringY = f.h * (0.535f - 0.05f * wide + 0.05f * f.variation(9)) + 20f * scale * sin(t * 0.9f + 1f)
         ringZ = 90f * scale
-        ballX = 285f + 60f * wide + 90f * f.variation(13) + 34f * scale * sin(t * 0.55f + 0.4f)
-        ballY = f.h * (0.665f - 0.1f * wide + 0.04f * f.variation(17)) + 30f * scale * sin(t * 0.63f + 2f)
+        ballX = 285f + 210f * wide + 90f * f.variation(13) + 34f * scale * sin(t * 0.55f + 0.4f)
+        ballY = f.h * (0.725f - 0.09f * wide + 0.04f * f.variation(17)) + 30f * scale * sin(t * 0.63f + 2f)
         ballZ = -230f * scale
         // The ring rolls: its axis precesses, so the hole opens and closes.
-        val yaw = 0.62f + 0.42f * sin(t * 0.8f) + 1.6f * f.variation(21) + 0.22f * f.offsetX
-        val pitch = 0.74f + 0.3f * cos(t * 0.61f) + 0.18f * f.offsetY
+        val yaw = 0.62f + 0.34f * sin(t * 0.8f) + 1.6f * f.variation(21) + 0.2f * f.offsetX
+        val pitch = 0.52f + 0.26f * cos(t * 0.61f + 1f) + 0.16f * f.offsetY
         axisX = sin(yaw) * cos(pitch); axisY = sin(pitch); axisZ = -cos(yaw) * cos(pitch)
     }
 
@@ -119,10 +119,10 @@ internal class TextureHalftone {
             if (z > wall) {
                 // Bare paper behind the forms holds a faint pool of light and their soft shadow.
                 val close = distance(x - lx * 210f, y - ly * 210f, ringZ)
-                val pool = max(0f, 1f - abs(y - f.h * 0.52f) / (f.h * 0.3f))
-                val open = smooth(close / 260f)
+                val pool = smooth(1f - abs(y - f.h * 0.56f) / (f.h * 0.31f))
+                val open = smooth(close / 240f)
                 key[at] = 0f
-                rim[at] = 0.2f * pool * pool * open
+                rim[at] = 0.42f * pool * open
                 lift[at] = -0.35f
                 continue
             }
@@ -157,10 +157,10 @@ internal class TextureHalftone {
             val gloss = max(0f, nx * hx + ny * hy + nz * hz)
             val g4 = gloss * gloss * gloss * gloss; val g16 = g4 * g4 * g4 * g4
             val diffuse = max(0f, facing) * shadow.coerceIn(0f, 1f)
-            key[at] = ((0.06f + 0.70f * diffuse) * contact + 0.55f * g16 * g16 * min(1f, shadow)).coerceIn(0f, 1f)
+            key[at] = ((0.06f + 0.67f * diffuse) * contact + 0.55f * g16 * g16 * min(1f, shadow)).coerceIn(0f, 1f)
             val edge = 1f + min(0f, nz)
             val back = max(0f, -0.74f * nx + 0.52f * ny + 0.42f * nz)
-            rim[at] = (((0.95f * back * (0.25f + 0.75f * edge)) + 0.42f * edge * edge * edge) * contact + 0.03f).coerceIn(0f, 1f)
+            rim[at] = ((1.2f * back * (0.42f + 0.58f * edge) + 0.3f * edge * edge * edge) * contact + 0.03f).coerceIn(0f, 1f)
             lift[at] = ((ringZ - z) / (ballR * 2f)).coerceIn(-0.35f, 1f)
         }
     }
