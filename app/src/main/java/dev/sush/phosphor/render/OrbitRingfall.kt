@@ -112,9 +112,10 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
                 sheet.colors[at] = alpha(Color.rgb(v, v, v), (255f * edge).toInt())
             }
         }
-        sheet.draw(canvas, k.fill, image, { b -> turn(f, b) }, { j -> (PI_F + sign * rowAngle(j)) / TURN })
+        sheet.draw(canvas, k.fill, image, { b -> turn(f, b) }, { j -> (PI_F + sign * rowAngle(j)) / TURN }, ::warp)
     }
 
+    private fun warp(u: Float) = u.pow(1.5f)
     private fun rowAngle(j: Int) = PI_F * (j / (ROWS - 1f))
     // Inner bands orbit faster, as real rings do.
     private fun turn(f: Frame, band: Int) = -f.t * (0.012f + 0.03f * (1f - band / (BANDS - 1f)).pow(1.6f)) % 1f
@@ -215,7 +216,7 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
         val x = camera.x; val y = camera.y
         // The light stands beyond the ring, so the shadow falls toward the viewer, over the lip.
         orbit.shadow(canvas, x, y + 1f, -64f, 25f, 6f, 13f, 190)
-        orbit.walker(canvas, x, y + 1f, 58f, f.t * 3.1f * smooth(f.amount * 4f), 1f, Color.BLACK)
+        orbit.walker(canvas, x, y + 1f, minOf(58f, f.h * 0.1f), f.t * 3.1f * smooth(f.amount * 4f), 1f, Color.BLACK)
     }
 
     /** A few defocused grains drift between the lens and the ring. */
@@ -236,10 +237,10 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
         ink?.let { if (inkKey == key) return it }
         inkKey = key
         val noise = SpaceNoise(611 + (f.seed and 1023))
-        val strip = OrbitInk(1600, 128)
+        val strip = OrbitInk(1360, 128)
         strip.wash(f.c0) { 0.9f }
-        strip.wash(mix(f.c0, f.c1, 0.75f)) { u -> 0.42f * smooth(noise.fractal(u * 21f, 3f) * 2.6f - 0.8f) }
-        strip.wash(f.c2) { u -> 0.20f * ember(u) }
+        strip.wash(mix(f.c0, f.c1, 0.75f)) { x -> val u = x.pow(1f / 1.5f); 0.42f * smooth(noise.fractal(u * 21f, 3f) * 2.6f - 0.8f) }
+        strip.wash(f.c2) { x -> 0.20f * ember(x.pow(1f / 1.5f)) }
         var u = 0.004f
         var i = 0
         while (u < 0.998f) {
@@ -254,7 +255,7 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
                 else -> mix(f.c1, Color.WHITE, fraction(seed + 7).pow(2f) * 0.75f)
             }
             val level = if (hot) 1.5f else (0.12f + 0.75f * dense) * (0.25f + fraction(seed + 8).pow(2f))
-            strip.track(u, 1f + fraction(seed + 9).pow(3f) * 4f + if (hot) 2f else 0f, color, level, seed, 1 + i % 4, 0.55f)
+            strip.track(warp(u), 1f + fraction(seed + 9).pow(3f) * 4f + if (hot) 2f else 0f, color, level, seed, 1 + i % 4, 0.55f)
             u += (0.0011f + 0.0052f * fraction(seed + 10)) * (1.7f - 1.1f * dense)
             i++
         }

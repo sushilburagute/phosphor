@@ -173,7 +173,7 @@ internal class OrbitThreshold(private val orbit: OrbitKit) {
     /** Slow shafts of scattered light that fan out from the horizon behind the walker. */
     private fun shafts(canvas: Canvas, f: Frame, base: Float, reveal: Float) {
         val cx = 500f - f.shiftX(0.2f)
-        val reach = f.h * 0.30f
+        val reach = 650f * minOf(tall, f.h / 2167f)
         for (i in 0 until SHAFT_COLS) {
             val q = 2f * i / (SHAFT_COLS - 1f) - 1f
             val a = q * 1.25f
@@ -304,7 +304,7 @@ internal class OrbitThreshold(private val orbit: OrbitKit) {
         val x = camera.x; val y = camera.y
         // Backlit, so the shadow stretches down the floor toward the viewer and widens.
         orbit.shadow(canvas, x, y + 1f, 0f, f.h * 0.075f, 11f, 40f, 210)
-        orbit.walker(canvas, x, y + 1f, 62f, f.t * 3.1f * smooth(f.amount * 4f), 0.7f, Color.BLACK)
+        orbit.walker(canvas, x, y + 1f, minOf(62f, f.h * 0.1f), f.t * 3.1f * smooth(f.amount * 4f), 0.7f, Color.BLACK)
     }
 
     fun release() = bokeh.release()

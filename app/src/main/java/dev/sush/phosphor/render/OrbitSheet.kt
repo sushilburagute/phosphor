@@ -34,17 +34,6 @@ internal class OrbitInk(private val width: Int, private val height: Int) {
         stamp(u, half, color)
     }
 
-    /** One exposure trail: a long faint tail that brightens toward a crisp head. Angles are in turns. */
-    fun arc(u: Float, half: Float, color: Int, level: Float, start: Float, sweep: Float) {
-        for (y in 0 until height) {
-            var p = y / height.toFloat() - start
-            p -= floor(p)
-            val q = p / sweep
-            turn[y] = if (q >= 1f) 0f else level * RenderKit.smooth(q * 5f) * (0.35f + 0.65f * q * q) * RenderKit.smooth((1f - q) * sweep * height * 0.6f)
-        }
-        stamp(u, half, color)
-    }
-
     private fun stamp(u: Float, half: Float, color: Int) {
         val into = light ?: return
         val center = u * (width - 1)
@@ -118,11 +107,14 @@ internal class OrbitSheet(private val bands: Int, private val cells: Int, val ro
     /** Radius 0..1 of a column. Neighboring bands share the radius where they meet. */
     fun radius(col: Int) = (band(col) + col % (cells + 1) / cells.toFloat()) / bands
 
-    /** [turn] gives the rotation of a band and [angle] the place of a row, both in turns. */
-    inline fun draw(canvas: Canvas, paint: Paint, image: Bitmap, turn: (Int) -> Float, angle: (Int) -> Float) {
+    /**
+     * [turn] gives the rotation of a band and [angle] the place of a row, both in turns. [warp]
+     * maps the radius to a place across the ink, to spend fewer texels where the sheet is foreshortened.
+     */
+    inline fun draw(canvas: Canvas, paint: Paint, image: Bitmap, turn: (Int) -> Float, angle: (Int) -> Float, warp: (Float) -> Float = { it }) {
         for (j in 0 until rows) {
             val base = angle(j)
-            for (i in 0 until cols) place(j * cols + i, radius(i) * image.width, (base + turn(band(i))) * image.height)
+            for (i in 0 until cols) place(j * cols + i, warp(radius(i)) * image.width, (base + turn(band(i))) * image.height)
         }
         submit(canvas, paint, image)
     }
@@ -149,9 +141,9 @@ internal class OrbitSheet(private val bands: Int, private val cells: Int, val ro
         }
         if (n == 0) return
         paint.shader = shader
-        // Filtering doubles the cost on the CPU, where the fine ink hides the difference.
+        // Filtering doubles the cost on the CPU, where large frames hide the difference.
         val filtered = paint.isFilterBitmap
-        paint.isFilterBitmap = canvas.isHardwareAccelerated
+        paint.isFilterBitmap = canvas.isHardwareAccelerated || canvas.width <= 720
         canvas.drawVertices(Canvas.VertexMode.TRIANGLES, screen.size, screen, 0, texture, 0, colors, 0, live, 0, n, paint)
         paint.isFilterBitmap = filtered
         paint.shader = null
