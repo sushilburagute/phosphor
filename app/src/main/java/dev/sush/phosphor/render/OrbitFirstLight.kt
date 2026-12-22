@@ -1,150 +1,176 @@
 package dev.sush.phosphor.render
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Path
-import android.graphics.SweepGradient
 import androidx.core.graphics.withRotation
-import androidx.core.graphics.withSave
 import androidx.core.graphics.withTranslation
 import dev.sush.phosphor.render.RenderKit.Companion.alpha
+import dev.sush.phosphor.render.RenderKit.Companion.fraction
 import dev.sush.phosphor.render.RenderKit.Companion.mix
 import dev.sush.phosphor.render.RenderKit.Companion.smooth
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
-import kotlin.math.sqrt
 
-/** An orbital sunrise. A dark Earth cuts a bite out of the sun and its light scatters along the limb. */
+/** An orbital sunrise over a turning Earth, seen through the full depth of its atmosphere. */
 internal class OrbitFirstLight(private val orbit: OrbitKit) {
     private val k = orbit.k
-    private val cloudVertices = FloatArray((MESH_COLUMNS + 1) * (MESH_ROWS + 1) * 2)
-    private var clouds: Bitmap? = null
-    private var atmosphere: SweepGradient? = null
-    private var coolColor = 0
-    private var warmColor = 0
+    private val globe = OrbitGlobe()
+    private val sun = OrbitGlobe.Sun()
+    private val air = Surface3(AIR_COLUMNS, LAYERS.size)
+    private val hot = IntArray(LAYERS.size)
+    private val cold = IntArray(LAYERS.size)
+    private val craft = Path()
+    private var ember = 0
 
     fun draw(canvas: Canvas, f: Frame) {
-        val radius = 1460f
-        val limb = f.h * 0.532f
-        val earthX = 770f + f.shiftX(0.45f)
-        val earthY = limb + radius + f.shiftY(0.55f)
-        val angle = -94.8f + 29f * f.composition + 3.8f * sin(f.t * 0.092f - 0.38f) * f.amount
-        val radians = angle * (Math.PI.toFloat() / 180f)
-        val sunX = earthX + (radius + 5f) * cos(radians)
-        val sunY = earthY + (radius + 5f) * sin(radians)
-        val light = (0.75f + 0.25f * smooth(f.reveal)) * (0.86f + 0.14f * f.amount)
+        val limb = f.h * 0.56f + f.shiftY(0.40f)
+        val shiftX = f.shiftX(0.40f)
+        val earthX = CENTER + shiftX
+        val earthY = limb + RADIUS
+        val angle = -98f + 44f * f.composition + 14f * f.variation(271) + 3.2f * sin(f.t * 0.06f) * f.amount
+        val radians = angle * RADIANS
+        val light = (0.10f + 0.90f * smooth(f.reveal)) * (0.84f + 0.16f * f.amount)
+        val depth = 75f * (f.h / 1400f).coerceIn(0.42f, 1f)
+        val sunX = earthX + (RADIUS + depth * 0.62f) * cos(radians)
+        val sunY = earthY + (RADIUS + depth * 0.62f) * sin(radians)
 
-        orbit.stars(canvas, f, 140, 0f, limb + 150f, 0.16f)
-        k.glow(canvas, k.glowA, sunX, sunY, 690f, 275f, (61 * light).toInt(), RenderKit.Mode.SCREEN)
-        k.glow(canvas, k.glowB, sunX, sunY, 280f, 104f, (127 * light).toInt(), RenderKit.Mode.SCREEN)
+        orbit.stars(canvas, f, 150, 0f, limb - depth * 2.4f, 0.12f)
+        k.glow(canvas, k.glowA, sunX, sunY, 640f, depth * 4.6f, (74 * light).toInt(), RenderKit.Mode.ADD)
+        k.fill.color = mix(f.c0, Color.BLACK, 0.72f)
+        canvas.drawCircle(earthX, earthY, RADIUS, k.fill)
 
+        // The sun stands behind the planet, so daylight only wraps around the near edge.
+        sun.x = 0.85f * cos(radians); sun.y = -0.52f * sin(radians); sun.z = 0.854f
+        sun.light = light
+        globe.draw(canvas, k, f, CENTER, earthY, shiftX, RADIUS, 2.35f + 3f * f.variation(88) + f.t * 0.0065f * f.amount, sun)
+
+        drawAir(canvas, f, earthX, earthY, angle, depth, light)
+        drawStrata(canvas, f, earthX, earthY, angle, depth)
         canvas.withRotation(angle + 90f, sunX, sunY) {
-            k.glow(canvas, k.glowB, sunX, sunY, 345f, 21f, (146 * light).toInt(), RenderKit.Mode.ADD)
-            k.glow(canvas, k.glowWhite, sunX, sunY, 171f, 5f, (150 * light).toInt(), RenderKit.Mode.ADD)
-            k.glow(canvas, k.glowWhite, sunX, sunY - 5f, 95f, 64f, (144 * light).toInt(), RenderKit.Mode.SCREEN)
-            k.glow(canvas, k.glowB, sunX, sunY - 12f, 45f, 122f, (69 * light).toInt(), RenderKit.Mode.SCREEN)
-            k.glow(canvas, k.glowWhite, sunX, sunY - 10f, 17f, 108f, (96 * light).toInt(), RenderKit.Mode.SCREEN)
-            k.fill.color = mix(f.c2, Color.WHITE, 0.88f)
-            drawCircle(sunX, sunY, 14f, k.fill)
+            k.glow(canvas, k.glowB, sunX, sunY, 330f, depth * 1.5f, (120 * light).toInt(), RenderKit.Mode.SCREEN)
+            k.glow(canvas, k.glowWhite, sunX, sunY, 300f, depth * 0.34f, (170 * light).toInt(), RenderKit.Mode.SCREEN)
+            k.glow(canvas, k.glowWhite, sunX, sunY, depth * 1.7f, depth * 1.5f, (255 * light).toInt(), RenderKit.Mode.ADD)
         }
-
-        canvas.withSave {
-            k.path.rewind()
-            k.path.addCircle(earthX, earthY, radius, Path.Direction.CW)
-            canvas.clipPath(k.path)
-            drawColor(mix(f.c0, Color.BLACK, 0.45f))
-            k.glow(canvas, k.glowA, sunX + 5f, sunY + 30f, 850f, 280f, (75 * light).toInt(), RenderKit.Mode.SCREEN)
-            drawClouds(canvas, f, earthX, earthY, radius)
-            k.glow(canvas, k.glowB, sunX, sunY + 15f, 225f, 62f, (74 * light).toInt(), RenderKit.Mode.SCREEN)
-        }
-
-        drawAtmosphere(canvas, f, earthX, earthY, radius, angle, light)
+        drawCraft(canvas, f, earthX, earthY, depth)
     }
 
-    private fun drawAtmosphere(
-        canvas: Canvas, f: Frame, x: Float, y: Float, radius: Float, angle: Float, light: Float,
-    ) {
-        if (atmosphere == null || coolColor != f.c1 || warmColor != f.c2) {
-            coolColor = f.c1
-            warmColor = f.c2
-            val peak = mix(f.c2, Color.WHITE, 0.79f)
-            val gold = mix(f.c2, Color.WHITE, 0.28f)
-            atmosphere = SweepGradient(
-                0f, 0f,
-                intArrayOf(peak, gold, f.c1, alpha(f.c1, 145), alpha(f.c1, 0),
-                    alpha(f.c1, 0), alpha(f.c1, 153), f.c1, gold, peak),
-                floatArrayOf(0f, 0.014f, 0.058f, 0.115f, 0.193f, 0.81f, 0.88f, 0.936f, 0.984f, 1f),
-            )
+    /** Dust, haze, a thin stratospheric line, then the clear blue: each shell has its own color. */
+    private fun drawAir(canvas: Canvas, f: Frame, x: Float, y: Float, angle: Float, depth: Float, light: Float) {
+        ember = vivid(f.c2)
+        for (j in LAYERS.indices) {
+            hot[j] = tint(f, HOT_HUE[j], HOT[j])
+            cold[j] = tint(f, COLD_HUE[j], COLD[j])
         }
-        canvas.withTranslation(x, y) {
-            rotate(angle)
-            val stroke = k.stroke
-            stroke.shader = atmosphere
-            k.blend(stroke, RenderKit.Mode.SCREEN)
-            stroke.alpha = (27 * light).toInt()
-            stroke.strokeWidth = 35f
-            drawCircle(0f, 0f, radius + 17f, stroke)
-            stroke.alpha = (59 * light).toInt()
-            stroke.strokeWidth = 13f
-            drawCircle(0f, 0f, radius + 8f, stroke)
-            stroke.alpha = (208 * light).toInt()
-            stroke.strokeWidth = 3.4f
-            drawCircle(0f, 0f, radius + 2f, stroke)
-            k.reset(stroke)
-        }
-    }
-
-    private fun drawClouds(canvas: Canvas, f: Frame, earthX: Float, earthY: Float, radius: Float) {
-        val bitmap = clouds ?: createClouds().also { clouds = it }
-        val height = minOf(415f, f.h * 0.41f)
-        val drift = 70f * sin(f.t * 0.042f) * f.amount + f.shiftX(0.55f)
-        var vertex = 0
-        for (row in 0..MESH_ROWS) {
-            val depth = row.toFloat() / MESH_ROWS * height
-            for (column in 0..MESH_COLUMNS) {
-                val x = -155f + column.toFloat() / MESH_COLUMNS * 1310f + drift
-                val dx = x - earthX
-                val edge = earthY - sqrt((radius * radius - dx * dx).coerceAtLeast(0f))
-                cloudVertices[vertex++] = x
-                cloudVertices[vertex++] = edge + depth
+        for (i in 0 until AIR_COLUMNS) {
+            val a = LEFT + (RIGHT - LEFT) * i / (AIR_COLUMNS - 1)
+            val away = abs(a - angle)
+            val near = exp(-away * away / 300f)
+            val level = (0.13f + 0.87f * exp(-away / 21f)) * light
+            // Scattering makes the lit air look several times deeper toward the sun.
+            val thick = depth * (0.30f + 0.70f * exp(-away * away / 900f))
+            val c = cos(a * RADIANS); val s = sin(a * RADIANS)
+            for (j in LAYERS.indices) {
+                val at = j * AIR_COLUMNS + i
+                val r = RADIUS + LAYERS[j] * thick
+                air.screen[at * 2] = x + r * c
+                air.screen[at * 2 + 1] = y + r * s
+                air.colors[at] = dim(mix(cold[j], hot[j], near), level + (1f - level) * near * light)
             }
         }
-        k.fill.alpha = (170 + 66 * f.amount).toInt()
-        canvas.drawBitmapMesh(bitmap, MESH_COLUMNS, MESH_ROWS, cloudVertices, 0, null, 0, k.fill)
+        k.additive(k.fill, true)
+        k.fill.alpha = 255
+        air.draw(canvas, k.fill)
         k.reset(k.fill)
     }
 
-    private fun createClouds(): Bitmap {
-        val noise = SpaceNoise(819)
-        val width = 416
-        val height = 132
-        val pixels = IntArray(width * height)
-        for (row in 0 until height) {
-            val v = row.toFloat() / (height - 1)
-            val fade = smooth(v * 16f) * (1f - v) * (1f - v)
-            for (column in 0 until width) {
-                val u = column.toFloat() / (width - 1)
-                val x = u * 6.6f
-                val y = v * 8.4f + u * 2.2f
-                val curl = noise.sample(x * 0.62f + 9f, y * 0.48f)
-                val density = noise.fractal(x + curl * 2.3f, y + curl * 6.4f)
-                val wisps = smooth((density - 0.42f) * 2.5f)
-                val side = smooth(minOf(u, 1f - u) * 7f) * (0.28f + 0.72f * u)
-                val tint = mix(0xFF2D63A0.toInt(), 0xFFB4D8F4.toInt(), wisps * 0.72f)
-                pixels[row * width + column] = alpha(tint, (185f * wisps * fade * side).toInt())
-            }
+    /** Hue 0 is the warm color, 1 the cool one, and fractions above 2 lift the warm toward white, above 3 the cool. */
+    private fun tint(f: Frame, hue: Float, level: Float): Int {
+        val color = when {
+            hue >= 3f -> mix(f.c1, Color.WHITE, hue - 3f)
+            hue >= 2f -> mix(f.c2, Color.WHITE, hue - 2f)
+            else -> mix(ember, f.c1, hue)
         }
-        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        return dim(color, level)
     }
 
-    fun release() {
-        clouds = null
-        atmosphere = null
+    /** Low air filters the warm color down to its purest hue. */
+    private fun vivid(color: Int): Int {
+        val r = Color.red(color); val g = Color.green(color); val b = Color.blue(color)
+        val grey = minOf(r, g, b) * 0.85f
+        val gain = maxOf(r, g, b) / (maxOf(r, g, b) - grey).coerceAtLeast(1f)
+        return Color.rgb(((r - grey) * gain).toInt(), ((g - grey) * gain * 0.86f).toInt(), ((b - grey) * gain).toInt())
     }
+
+    private fun dim(color: Int, level: Float): Int {
+        val l = level.coerceIn(0f, 1f)
+        return Color.rgb((Color.red(color) * l).toInt(), (Color.green(color) * l).toInt(), (Color.blue(color) * l).toInt())
+    }
+
+    /** Cloud decks seen edge on are thin dark bars in front of the orange air. */
+    private fun drawStrata(canvas: Canvas, f: Frame, x: Float, y: Float, angle: Float, depth: Float) {
+        val p = k.stroke
+        for (i in 0 until STRATA) {
+            val a = LEFT + 6f + ((fraction(i * 57 + 4) * 68f + f.t * 0.05f * f.amount * (0.6f + fraction(i + 31))) % 68f)
+            val away = abs(a - angle)
+            val thick = depth * (0.30f + 0.70f * exp(-away * away / 900f))
+            val r = RADIUS + thick * (0.02f + 0.36f * fraction(i * 19 + 7))
+            val sweep = 1.2f + 5.5f * fraction(i * 23 + 2)
+            val edge = smooth(minOf(a - LEFT - 6f, LEFT + 74f - a) * 0.4f)
+            val ink = (45 + 90 * fraction(i * 3 + 1)) * exp(-away * away / 700f) * edge
+            p.color = alpha(mix(f.c0, f.c2, 0.10f), ink.toInt())
+            k.rect.set(x - r, y - r, x + r, y + r)
+            // Two passes taper the ends like a lens.
+            p.strokeWidth = thick * (0.014f + 0.026f * fraction(i * 41))
+            canvas.drawArc(k.rect, a - sweep * 0.5f, sweep, false, p)
+            p.strokeWidth *= 2f
+            canvas.drawArc(k.rect, a - sweep * 0.31f, sweep * 0.56f, false, p)
+        }
+        k.reset(p)
+    }
+
+    /** A small observatory crosses the glow as a silhouette. */
+    private fun drawCraft(canvas: Canvas, f: Frame, x: Float, y: Float, depth: Float) {
+        val pass = (0.33f + f.t * 0.010f * f.amount) % 1f
+        val a = (LEFT + (RIGHT - LEFT) * pass) * RADIANS
+        val r = RADIUS + depth * 1.55f
+        val size = depth / 75f * 1.05f
+        craft.rewind()
+        craft.addRect(-11f, -4.5f, 8f, 4.5f, Path.Direction.CW)
+        craft.addRect(8f, -3f, 13f, 3f, Path.Direction.CW)
+        craft.addRect(-1.2f, -11f, 1.2f, 11f, Path.Direction.CW)
+        for (side in -1..1 step 2) for (panel in 0..1) {
+            val near = side * (8.5f + panel * 11f); val far = side * (18.5f + panel * 11f)
+            craft.addRect(-5f, minOf(near, far), 5f, maxOf(near, far), Path.Direction.CW)
+        }
+        craft.addCircle(-14f, 0f, 3.6f, Path.Direction.CW)
+        canvas.withTranslation(x + r * cos(a), y + r * sin(a)) {
+            rotate(a / RADIANS + 90f + 24f)
+            scale(size, size * 0.82f)
+            k.fill.color = mix(f.c0, Color.BLACK, 0.4f)
+            drawPath(craft, k.fill)
+        }
+    }
+
+    fun release() = globe.release()
 
     private companion object {
-        const val MESH_COLUMNS = 32
-        const val MESH_ROWS = 6
+        const val RADIANS = (PI / 180.0).toFloat()
+        const val RADIUS = 1040f
+        const val CENTER = 640f
+        /** Visible stretch of the limb, in degrees. */
+        const val LEFT = -138f
+        const val RIGHT = -58f
+        const val AIR_COLUMNS = 81
+        const val STRATA = 34
+        /** Shell heights in multiples of the local depth, then color and strength toward and away from the sun. */
+        val LAYERS = floatArrayOf(-0.62f, -0.34f, -0.12f, 0.02f, 0.14f, 0.25f, 0.31f, 0.36f, 0.46f, 0.62f, 0.86f, 1.10f, 1.45f, 1.95f, 2.7f, 3.9f)
+        val HOT = floatArrayOf(0f, 0.07f, 0.30f, 0.62f, 0.95f, 0.88f, 0.42f, 0.90f, 1f, 1f, 1f, 0.92f, 0.62f, 0.32f, 0.12f, 0f)
+        val HOT_HUE = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0.0f, 0f, 2.1f, 2.45f, 2.75f, 3.95f, 3.62f, 3.25f, 1f, 1f, 1f)
+        val COLD = floatArrayOf(0f, 0.03f, 0.10f, 0.30f, 0.52f, 0.46f, 0.26f, 0.55f, 0.85f, 0.95f, 0.78f, 0.52f, 0.28f, 0.13f, 0.05f, 0f)
+        val COLD_HUE = floatArrayOf(0f, 0f, 0f, 0.1f, 0.25f, 0.4f, 0.6f, 0.8f, 3.15f, 3.3f, 3.1f, 1f, 1f, 1f, 1f, 1f)
     }
 }
