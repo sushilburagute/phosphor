@@ -170,6 +170,4 @@ internal class OrbitSheet(private val bands: Int, private val cells: Int, val ro
         }
         canvas.drawBitmapMesh(image, width - 1, rows - 1, verts, 0, tints, 0, paint)
     }
-
-    fun release() { ink = null; shader = null }
 }
