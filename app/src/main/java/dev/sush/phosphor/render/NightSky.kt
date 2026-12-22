@@ -89,4 +89,6 @@ internal class NightSky(private val k: RenderKit) {
             c.drawPath(path, ink)
         }
     }
+
+    fun release() = Unit
 }

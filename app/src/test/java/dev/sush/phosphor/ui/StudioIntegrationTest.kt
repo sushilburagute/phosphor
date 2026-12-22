@@ -71,7 +71,7 @@ class StudioIntegrationTest {
         LookArchive.write(bytes, removed + look, "")
         val restored = LookArchive.read(context, bytes.toByteArray().inputStream()).first
         assertEquals(settings, restored.single().settings)
-        assertEquals(21, WallpaperCatalog.presets.count { it.kind != WallpaperKind.IMAGE })
+        assertEquals(23, WallpaperCatalog.presets.count { it.kind != WallpaperKind.IMAGE })
         assertTrue(WallpaperCatalog.presets.none { it.id in WallpaperCatalog.retired })
     }
 

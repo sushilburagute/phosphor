@@ -26,6 +26,8 @@ internal class OrbitScene(k: RenderKit, cacheBands: Boolean) {
     private val ringfall = OrbitRingfall(kit)
     private val firstLight = OrbitFirstLight(kit)
     private val nebula = OrbitNebula(kit)
+    private val horizon = OrbitEventHorizon(kit)
+    private val skyline = OrbitSkyline(kit)
 
     fun draw(canvas: Canvas, f: Frame, variant: Scene) {
         when (variant) {
@@ -34,14 +36,20 @@ internal class OrbitScene(k: RenderKit, cacheBands: Boolean) {
             Scene.FIRST_LIGHT -> firstLight.draw(canvas, f)
             Scene.NEBULA -> nebula.draw(canvas, f)
             Scene.EXPOSURE -> exposure.draw(canvas, f)
+            Scene.EVENT_HORIZON -> horizon.draw(canvas, f)
+            Scene.SKYLINE -> skyline.draw(canvas, f)
             else -> error("Unexpected orbit: $variant")
         }
     }
 
     fun release() {
         exposure.release()
+        threshold.release()
+        ringfall.release()
         firstLight.release()
         nebula.release()
+        horizon.release()
+        skyline.release()
         kit.release()
     }
 }

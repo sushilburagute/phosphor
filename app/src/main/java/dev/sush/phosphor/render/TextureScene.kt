@@ -17,5 +17,9 @@ internal class TextureScene(k: RenderKit, halftone: Halftone) {
         }
     }
 
-    fun release() = basalt.release()
+    fun release() {
+        silk.release()
+        basalt.release()
+        pixels.release()
+    }
 }

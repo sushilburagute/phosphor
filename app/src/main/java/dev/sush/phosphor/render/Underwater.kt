@@ -83,4 +83,6 @@ internal class Underwater(private val k: RenderKit) {
             }
         }
     }
+
+    fun release() = Unit
 }

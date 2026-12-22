@@ -100,6 +100,8 @@ internal class TexturePixelWeave {
 
     private data class Glint(val x: Float, val y: Float, val dx: Float, val dy: Float, val rate: Float, val phase: Float)
 
+    fun release() = Unit
+
     private companion object {
         const val LEVELS = 24
     }

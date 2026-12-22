@@ -54,6 +54,7 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
     private val sky = NightSky(kit)
     private val sea = Underwater(kit)
     private val material = MaterialStudies(kit)
+    private val weave = SilkStudies(kit)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val rect = RectF()
@@ -167,9 +168,10 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
                     Scene.STARFALL -> sky.starfall(canvas, f)
                     Scene.TOPOGRAPHY -> material.topography(canvas, f)
                     Scene.HALFTONE -> material.halftone(canvas, f)
-                    Scene.SILK -> material.silk(canvas, f)
-                    Scene.LEAK -> material.film(canvas, f)
-                    Scene.EXPOSURE, Scene.THRESHOLD, Scene.RINGFALL, Scene.FIRST_LIGHT, Scene.NEBULA -> orbit.draw(canvas, f, scene)
+                    Scene.SILK -> weave.silk(canvas, f)
+                    Scene.LEAK -> weave.film(canvas, f)
+                    Scene.EXPOSURE, Scene.THRESHOLD, Scene.RINGFALL, Scene.FIRST_LIGHT, Scene.NEBULA,
+                    Scene.EVENT_HORIZON, Scene.SKYLINE -> orbit.draw(canvas, f, scene)
                     Scene.VEIL, Scene.SOLSTICE -> aurora.draw(canvas, f, scene == Scene.SOLSTICE)
                     Scene.SIGNAL, Scene.ECHO -> ascii.draw(canvas, f, terminal = scene == Scene.ECHO)
                     Scene.DAYBREAK, Scene.TIDE -> gradient.draw(canvas, f, scene == Scene.TIDE)
@@ -384,6 +386,10 @@ class WallpaperRenderer(cacheOrbitBands: Boolean = false) {
         ascii.release()
         gradient.release()
         glass.release()
+        sky.release()
+        sea.release()
+        material.release()
+        weave.release()
         kit.release()
         veilTop = null
         veilBottom = null

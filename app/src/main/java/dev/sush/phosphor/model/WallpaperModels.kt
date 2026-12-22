@@ -133,6 +133,18 @@ object WallpaperCatalog {
             listOf(0xFF02040A.toInt(), 0xFF56C2F5.toInt(), 0xFFF0A477.toInt()),
         ),
         WallpaperPreset(
+            "orbit-event-horizon", "Eclipse size", "Event horizon",
+            "A black disc hangs over a sea of clouds. Its burning rim lights their crests from behind.",
+            WallpaperKind.ORBIT,
+            listOf(0xFF03040E.toInt(), 0xFF6A8CF0.toInt(), 0xFFFF4A2C.toInt()),
+        ),
+        WallpaperPreset(
+            "orbit-skyline", "Ring sweep", "Ringlight city",
+            "A great ring of light sweeps low over a sleeping city and scatters across its bay.",
+            WallpaperKind.ORBIT,
+            listOf(0xFF010309.toInt(), 0xFF5F9CF5.toInt(), 0xFFFF4526.toInt()),
+        ),
+        WallpaperPreset(
             "aurora-veil", "Curtain width", "Northern veil", "Jade curtains fold above a fjord. Steep rock faces catch their light and reflect in the water.",
             WallpaperKind.AURORA,
             listOf(0xFF031218.toInt(), 0xFF80E6D4.toInt(), 0xFF249AAA.toInt()),

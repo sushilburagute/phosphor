@@ -116,4 +116,5 @@ internal class TextureSilk(private val k: RenderKit, private val halftone: Halft
         k.reset(p)
     }
 
+    fun release() = Unit
 }

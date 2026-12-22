@@ -205,4 +205,5 @@ internal class OrbitRingfall(private val orbit: OrbitKit) {
         k.figure(canvas, 238f + dx, h * 0.8515f, 22f, if (f.night) Color.BLACK else f.c1)
     }
 
+    fun release() = Unit
 }
