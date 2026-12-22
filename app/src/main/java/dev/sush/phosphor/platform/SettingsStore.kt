@@ -128,6 +128,7 @@ class SettingsStore(context: Context) {
                 photoDepth = json.optBoolean("photoDepth", false),
                 studioLayers = json.optInt("studioLayers", 0).takeIf { it in 0..7 } ?: 0,
                 shadeBottom = number(json, "shadeBottom", 0f),
+                shadeWidgets = number(json, "shadeWidgets", 0f),
                 musicReactive = json.optBoolean("musicReactive", defaults.musicReactive),
                 composition = number(json, "composition", defaults.composition),
                 palette = ScenePalette.entries.firstOrNull { it.name == json.optString("palette") } ?: defaults.palette,
@@ -168,6 +169,7 @@ class SettingsStore(context: Context) {
             if (settings.photoDepth) put("photoDepth", true)
             if (settings.studioLayers in 1..7) put("studioLayers", settings.studioLayers)
             put("shadeBottom", bounded(settings.shadeBottom, 0f))
+            if (settings.shadeWidgets != 0f) put("shadeWidgets", bounded(settings.shadeWidgets, 0f))
             if (settings.musicReactive) put("musicReactive", true)
             put("composition", bounded(settings.composition, 0.5f))
             put("palette", settings.palette.name)

@@ -118,19 +118,43 @@ class WallpaperRendererTest {
                     worst = minOf(worst, share); sum += share
                 }
                 val mean = sum / 16f
-                report.append("${preset.id} t=$time clock=${"%.2f".format(clock)} dock=${"%.2f".format(dock)} labelsMean=${"%.2f".format(mean)} labelsWorst=${"%.2f".format(worst)}\n")
+                // Clear widgets put white text straight on the art, anywhere between the clock and dock.
+                val middle = readableShare(bitmap, label, 0.32f, 0.52f, 0.04f, 0.96f)
+                val lower = readableShare(bitmap, label, 0.54f, 0.74f, 0.04f, 0.96f)
+                report.append("${preset.id} t=$time clock=${"%.2f".format(clock)} dock=${"%.2f".format(dock)} labelsMean=${"%.2f".format(mean)} labelsWorst=${"%.2f".format(worst)} widgetsMiddle=${"%.2f".format(middle)} widgetsLower=${"%.2f".format(lower)}\n")
                 val minimumSlot = when (preset.id) {
                     "aurora-veil", "gradient-tide" -> 0.60f
                     else -> 0.45f
                 }
-                if (clock < 0.9f || dock < 0.9f || mean < 0.85f || worst < minimumSlot) {
-                    failures += "${preset.id} t=$time clock=$clock dock=$dock mean=$mean worst=$worst"
+                if (clock < 0.9f || dock < 0.9f || mean < 0.85f || worst < minimumSlot || middle < 0.85f || lower < 0.85f) {
+                    failures += "${preset.id} t=$time clock=$clock dock=$dock mean=$mean worst=$worst middle=$middle lower=$lower"
                 }
                 bitmap.recycle()
             }
         }
         File("build/reports/phosphor-legibility.txt").apply { parentFile?.mkdirs() }.writeText(report.toString())
         assertTrue("Labels would be hard to read:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    /** The shade must work over anything the user picks, so measure it on a plain white photo. */
+    @Test
+    fun widgetShadeMakesWhiteTextReadableOverAWhitePhoto() {
+        val source = Bitmap.createBitmap(32, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val file = File.createTempFile("phosphor-widget-shade-", ".png")
+        try {
+            FileOutputStream(file).use { source.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val preset = WallpaperCatalog.find("image-custom")
+            val plain = WallpaperSettings(presetId = preset.id, imagePath = file.absolutePath, reducedMotion = true)
+            val before = render(preset, plain)
+            val shaded = render(preset, plain.copy(shadeWidgets = 1f))
+            assertTrue(readableShare(before, Color.WHITE, 0.36f, 0.70f, 0f, 1f) < 0.1f)
+            assertTrue(readableShare(shaded, Color.WHITE, 0.32f, 0.74f, 0f, 1f) > 0.99f)
+            before.recycle()
+            shaded.recycle()
+        } finally {
+            source.recycle()
+            file.delete()
+        }
     }
 
     @Test

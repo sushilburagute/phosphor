@@ -31,9 +31,11 @@ internal fun StudioControls(settings: WallpaperSettings, onChange: (WallpaperSet
         }
         WeatherControl(settings.weather) { onChange(settings.copy(weather = it)) }
         var expanded by rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide shading" else "Shade clock and dock") }
+        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide shading" else "Shade behind widgets") }
         if (expanded) {
             SliderRow("Clock", settings.shadeTop, defaultValue = 0f) { onChange(settings.copy(shadeTop = it)) }
+            SliderRow("Widgets", settings.shadeWidgets, "Darkens the middle of the screen so widget text stands out.",
+                defaultValue = 0f) { onChange(settings.copy(shadeWidgets = it)) }
             SliderRow("Dock", settings.shadeBottom, defaultValue = 0f) { onChange(settings.copy(shadeBottom = it)) }
         }
     }

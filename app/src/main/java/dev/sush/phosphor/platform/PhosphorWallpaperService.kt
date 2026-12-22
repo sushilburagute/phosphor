@@ -258,7 +258,8 @@ class PhosphorWallpaperService : WallpaperService() {
                 settings.depth != next.depth || settings.studioLayers != next.studioLayers ||
                 settings.adaptiveContrast != next.adaptiveContrast || settings.seasonal != next.seasonal ||
                 settings.solarLighting != next.solarLighting ||
-                settings.shadeTop != next.shadeTop || settings.shadeBottom != next.shadeBottom || settings.presetId != next.presetId || settings.imagePath != next.imagePath ||
+                settings.shadeTop != next.shadeTop || settings.shadeBottom != next.shadeBottom ||
+                settings.shadeWidgets != next.shadeWidgets || settings.presetId != next.presetId || settings.imagePath != next.imagePath ||
                 settings.imageFocusX != next.imageFocusX || settings.imageFocusY != next.imageFocusY ||
                 settings.darken != next.darken || settings.intensity != next.intensity ||
                 settings.composition != next.composition || settings.palette != next.palette ||

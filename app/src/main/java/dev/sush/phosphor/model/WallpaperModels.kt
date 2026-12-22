@@ -60,6 +60,7 @@ data class WallpaperSettings(
     val photoDepth: Boolean = false,
     val studioLayers: Int = 0,
     val shadeBottom: Float = 0f,
+    val shadeWidgets: Float = 0f,
 ) {
     val colorCount: Int = if (palette == ScenePalette.CUSTOM && customColors.size == 3 &&
         customColorCount in 1..3) customColorCount else 3
